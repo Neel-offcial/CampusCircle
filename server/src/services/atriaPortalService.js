@@ -1,0 +1,229 @@
+import * as cheerio from 'cheerio';
+
+const BASE_URL = 'https://atriadigitalcampus.com/EDUApp';
+const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+
+// Helper to extract cookie key-value pairs from Set-Cookie headers
+function parseCookies(responseHeaders, existingCookies = {}) {
+  const cookies = { ...existingCookies };
+  const rawSetCookie = responseHeaders.getSetCookie
+    ? responseHeaders.getSetCookie()
+    : [responseHeaders.get('set-cookie')].filter(Boolean);
+
+  rawSetCookie.forEach((header) => {
+    header.split(',').forEach((part) => {
+      const cookiePart = part.split(';')[0].trim();
+      const eqIdx = cookiePart.indexOf('=');
+      if (eqIdx !== -1) {
+        const name = cookiePart.substring(0, eqIdx).trim();
+        const value = cookiePart.substring(eqIdx + 1).trim();
+        if (name && !['path', 'expires', 'domain', 'samesite'].includes(name.toLowerCase())) {
+          cookies[name] = value;
+        }
+      }
+    });
+  });
+
+  return cookies;
+}
+
+function serializeCookies(cookieMap) {
+  return Object.entries(cookieMap)
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
+export async function fetchAtriaPortalRecords(username, password) {
+  const cleanUsername = username.trim().toUpperCase();
+  const cleanPassword = password.trim();
+
+  let cookies = {};
+
+  // Step 1: GET Login Page to retrieve CSRF token and initial session cookie
+  const loginPageRes = await fetch(`${BASE_URL}/`, {
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+    }
+  });
+
+  cookies = parseCookies(loginPageRes.headers, cookies);
+  const loginHtml = await loginPageRes.text();
+
+  const $login = cheerio.load(loginHtml);
+  const csrfToken = $login('input[name="_token"]').val();
+
+  if (!csrfToken) {
+    throw new Error('Unable to contact Atria Portal authentication gateway (CSRF token missing).');
+  }
+
+  // Step 2: POST credentials to /EDUApp/auth
+  const formData = new URLSearchParams();
+  formData.append('_token', csrfToken);
+  formData.append('username', cleanUsername);
+  formData.append('password', cleanPassword);
+
+  const authRes = await fetch(`${BASE_URL}/auth`, {
+    method: 'POST',
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Content-Type': 'application/x-www-form-urlencoded',
+      'Cookie': serializeCookies(cookies),
+      'Referer': `${BASE_URL}/`,
+      'Origin': 'https://atriadigitalcampus.com'
+    },
+    body: formData.toString(),
+    redirect: 'manual' // Capture redirect and cookies
+  });
+
+  cookies = parseCookies(authRes.headers, cookies);
+
+  // Check login response
+  const redirectLocation = authRes.headers.get('location') || '';
+  const authStatus = authRes.status;
+
+  // A failed login in Laravel either redirects back to /EDUApp/ or /EDUApp/login with an error, or returns 200 with invalid msg
+  if (authStatus === 200) {
+    const authHtml = await authRes.text();
+    if (authHtml.includes('login_form') || authHtml.toLowerCase().includes('invalid')) {
+      throw new Error('Invalid USN or Password. Please check your Atria Portal login details.');
+    }
+  } else if (authStatus === 302 || authStatus === 301) {
+    if (redirectLocation.endsWith('/EDUApp') || redirectLocation.endsWith('/EDUApp/') || redirectLocation.includes('login')) {
+      throw new Error('Invalid USN or Password. Authentication failed on Atria Digital Campus.');
+    }
+  }
+
+  // Step 3: Fetch Attendance and IA Marks page
+  const attendanceRes = await fetch(`${BASE_URL}/student/iaAttendence`, {
+    headers: {
+      'User-Agent': USER_AGENT,
+      'Cookie': serializeCookies(cookies),
+      'Referer': `${BASE_URL}/student/dashboard`,
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+    }
+  });
+
+  cookies = parseCookies(attendanceRes.headers, cookies);
+  const attendanceHtml = await attendanceRes.text();
+
+  if (attendanceHtml.includes('login_form') || attendanceRes.status === 401 || attendanceRes.status === 403) {
+    throw new Error('Session expired or unauthorized to view Atria attendance ledger.');
+  }
+
+  // Step 4: Parse Tables with Cheerio
+  const $ = cheerio.load(attendanceHtml);
+  const tables = $('table');
+
+  if (tables.length === 0) {
+    throw new Error('No attendance or IA marks tables found in your Atria portal account.');
+  }
+
+  const result = {
+    theory: [],
+    laboratory: [],
+    electives: [],
+    extractedAt: new Date().toISOString(),
+    studentUsn: cleanUsername
+  };
+
+  tables.each((i, tableEl) => {
+    const table = $(tableEl);
+    const parentText = (table.parent().text() || '').toLowerCase();
+    const tableText = (table.text() || '').toLowerCase();
+    const combined = `${parentText} ${tableText}`;
+
+    let section = 'theory';
+    if (combined.includes('laboratory ia/attendance') || combined.includes('laboratory') || i === 1) {
+      section = 'laboratory';
+    } else if (combined.includes('electives')) {
+      section = 'electives';
+    }
+
+    // Parse Column Headers
+    const headers = [];
+    table.find('thead tr, tr').first().find('th, td').each((_, cell) => {
+      headers.push($(cell).text().trim().toLowerCase());
+    });
+
+    const findCol = (...names) => headers.findIndex(h => names.some(n => h.includes(n)));
+
+    const colIdx = {
+      name: findCol('subject name', 'course', 'subject'),
+      code: findCol('subject code', 'code'),
+      conducted: findCol('conducted'),
+      present: findCol('present'),
+      absent: findCol('absent'),
+      percentage: findCol('%', 'percentage'),
+      maxIa: findCol('max ia'),
+      ia1: findCol('ia1', 'ia-1', 'ia 1'),
+      ia2: findCol('ia2', 'ia-2', 'ia 2'),
+      finalIa: findCol('final ia', 'final'),
+      assignment: findCol('assignment', 'performance')
+    };
+
+    if (colIdx.code === -1 && colIdx.name === -1) return;
+
+    // Parse Body Rows
+    table.find('tr').each((rowIdx, rowEl) => {
+      if (rowIdx === 0 && table.find('thead').length === 0) return; // skip header if no thead
+
+      const cells = $(rowEl).find('td');
+      if (cells.length === 0) return;
+
+      const getVal = (idx) => idx !== -1 && cells.eq(idx).length ? cells.eq(idx).text().trim() : '';
+
+      const code = getVal(colIdx.code);
+      const name = getVal(colIdx.name) || code;
+
+      if (!code && !name) return;
+
+      const conducted = Number(getVal(colIdx.conducted)) || 0;
+      const present = Number(getVal(colIdx.present)) || 0;
+      const absent = Number(getVal(colIdx.absent)) || 0;
+
+      let pct = null;
+      const pctStr = getVal(colIdx.percentage).replace('%', '').trim();
+      if (pctStr && !Number.isNaN(Number(pctStr))) {
+        pct = Number(pctStr);
+      } else if (conducted > 0) {
+        pct = Number(((present / conducted) * 100).toFixed(1));
+      }
+
+      const maxIa = Number(getVal(colIdx.maxIa)) || 60;
+      const ia1Raw = getVal(colIdx.ia1);
+      const ia2Raw = getVal(colIdx.ia2);
+      const finalIaRaw = getVal(colIdx.finalIa);
+      const assignRaw = getVal(colIdx.assignment);
+
+      const parsedSubject = {
+        code: code || 'SUB001',
+        name: name || code,
+        conducted,
+        present,
+        absent,
+        percentage: pct,
+        section,
+        maxIa,
+        ia1: ia1Raw !== '' ? Number(ia1Raw) : 0,
+        ia1IsSynced: ia1Raw !== '',
+        ia2: ia2Raw !== '' ? Number(ia2Raw) : null,
+        ia2IsSynced: ia2Raw !== '',
+        finalIa: finalIaRaw !== '' ? Number(finalIaRaw) : null,
+        assignment: assignRaw !== '' ? Number(assignRaw) : 18,
+        assignmentIsSynced: assignRaw !== '',
+        isSyncedFromPortal: true
+      };
+
+      if (section === 'laboratory') {
+        result.laboratory.push(parsedSubject);
+      } else if (section === 'electives') {
+        result.electives.push(parsedSubject);
+      } else {
+        result.theory.push(parsedSubject);
+      }
+    });
+  });
+
+  return result;
+}

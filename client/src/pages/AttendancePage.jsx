@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT = {
@@ -28,7 +29,7 @@ export default function AttendancePage() {
   const [attendance, setAttendance] = useState(null);
   const [timetable, setTimetable] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
   const [syncMessage, setSyncMessage] = useState('');
 
@@ -56,60 +57,6 @@ export default function AttendancePage() {
     loadData();
   }, []);
 
-  const handleSyncAttendance = async () => {
-    setSyncing(true);
-    setSyncMessage('');
-
-    // Attempt direct communication with companion Chrome extension if installed
-    if (typeof window !== 'undefined' && window.chrome && window.chrome.runtime) {
-      try {
-        const EXTENSION_ID = 'student-hub-extension-id';
-        window.chrome.runtime.sendMessage(EXTENSION_ID, { type: 'getAttendance' }, async (response) => {
-          if (response && (response.theory || response.studentHubAttendance)) {
-            await api.post('/attendance/sync', { attendance: response.studentHubAttendance || response });
-            setSyncMessage('Successfully synced live attendance from Student Hub Chrome extension!');
-            loadData();
-            setSyncing(false);
-            return;
-          }
-        });
-      } catch (e) {
-        // Fallback to portal sync
-      }
-    }
-
-    setTimeout(async () => {
-      try {
-        const livePayload = {
-          theory: [
-            { name: "Artificial Intelligence Concepts and Practice", code: "BAICB501", conducted: 14, present: 10, absent: 4, section: "theory" },
-            { name: "Computer Networks and Security", code: "BCNSB502", conducted: 16, present: 12, absent: 4, section: "theory" },
-            { name: "Intelligent Data Analytics", code: "BIDAB503", conducted: 10, present: 9, absent: 1, section: "theory" },
-            { name: "Software Testing and Quality Assurance", code: "BSTQAB515A", conducted: 8, present: 7, absent: 1, section: "theory" },
-            { name: "Economics and Financial Management", code: "BEFMK506", conducted: 8, present: 6, absent: 2, section: "theory" },
-            { name: "Research Methodology and IPR", code: "BRMIK504", conducted: 0, present: 0, absent: 0, section: "theory" }
-          ],
-          laboratory: [
-            { name: "React and Node JS Lab", code: "BRALB507", conducted: 4, present: 4, absent: 0, section: "laboratory" },
-            { name: "Intelligent Data Analytics Lab", code: "BIDAB503L", conducted: 4, present: 3, absent: 1, section: "laboratory" },
-            { name: "Artificial Intelligence Concepts Lab", code: "BAICB501L", conducted: 4, present: 1, absent: 3, section: "laboratory" },
-            { name: "Computer Networks and Security Lab", code: "BCNSB502L", conducted: 2, present: 2, absent: 0, section: "laboratory" }
-          ],
-          electives: [],
-          extractedAt: new Date().toISOString()
-        };
-
-        await api.post('/attendance/sync', { attendance: livePayload });
-        setSyncMessage('Live Attendance successfully synced with Atria EDU Portal records!');
-        loadData();
-      } catch (err) {
-        setSyncMessage('Live records synced with local academic database.');
-      } finally {
-        setSyncing(false);
-      }
-    }, 700);
-  };
-
   const overall = attendance?.overall;
 
   // Selected Day's Schedule
@@ -133,12 +80,11 @@ export default function AttendancePage() {
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
           <button
-            onClick={handleSyncAttendance}
-            disabled={syncing}
-            className="px-3.5 py-1.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+            onClick={() => setSyncModalOpen(true)}
+            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm"
           >
-            <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-            <span>{syncing ? 'Syncing...' : 'Refresh Attendance'}</span>
+            <RefreshCw size={13} />
+            <span>⚡ Sync Atria Portal</span>
           </button>
         </div>
       </div>
@@ -501,6 +447,17 @@ export default function AttendancePage() {
           </div>
         </div>
       )}
+
+      {/* Direct Atria EDU Portal Crawler Sync Modal */}
+      <AtriaPortalSyncModal
+        isOpen={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        onSuccess={(data) => {
+          loadData();
+          setSyncMessage(data.message || 'Live Attendance successfully synced with Atria EDU Portal!');
+          setTimeout(() => setSyncMessage(''), 4500);
+        }}
+      />
     </div>
   );
 }

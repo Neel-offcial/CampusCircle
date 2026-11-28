@@ -15,6 +15,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [showExamModal, setShowExamModal] = useState(false);
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [dismissExam, setDismissExam] = useState(() => localStorage.getItem('dismiss_ia_banner') === 'true');
 
   const isAdmin =
     user?.role === 'admin' ||
@@ -24,61 +25,43 @@ export default function DashboardPage() {
     user?.email?.includes('neel');
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
-      {/* ============================================================== */}
-      {/* 1. SECTION EXAM & LAB IA SCHEDULE BANNER                       */}
-      {/* ============================================================== */}
-      <div
-        onClick={() => setShowExamModal(true)}
-        className="p-4 md:p-5 rounded-3xl bg-gradient-to-r from-rose-500/10 via-amber-500/10 to-indigo-500/10 border border-rose-500/30 dark:border-rose-500/40 shadow-sm cursor-pointer hover:border-rose-500 hover:shadow-md transition-all group flex flex-col md:flex-row md:items-center justify-between gap-4"
-      >
-        <div className="flex items-center gap-3.5">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-rose-500 to-amber-500 text-white flex items-center justify-center font-black text-xl shrink-0 shadow-md shadow-rose-500/20">
-            🚨
+    <div className="space-y-4 max-w-7xl mx-auto pb-16">
+      {/* Optional Slim Single-Line IA Schedule Strip (Dismissible) */}
+      {!dismissExam && (
+        <div className="flex items-center justify-between p-2.5 px-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 text-xs animate-in fade-in">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-rose-500 text-white">
+              IA-2 Dec 4
+            </span>
+            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
+              AI Concepts (BAINB501) • 09:30 AM
+            </span>
           </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-500 text-white">
-                Approaching in 4 Days (Dec 4)
-              </span>
-              <span className="text-sm font-black text-slate-900 dark:text-white">
-                IA-2: AI Concepts (BAINB501) • 09:30 AM (LH-501)
-              </span>
-            </div>
-            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-              Modules 1 & 2 • <strong>Batch {user?.batch || 'B1'} Lab IA:</strong> React Lab on Dec 2 (Lab 326)
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
-          {isAdmin && (
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowAdminModal(true);
-              }}
-              className="px-3.5 py-2 rounded-xl bg-purple-50 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 font-bold text-xs shadow-xs hover:bg-purple-100 dark:hover:bg-purple-900/40 transition-all flex items-center gap-1.5"
+              onClick={() => setShowExamModal(true)}
+              className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline text-[11px] flex items-center gap-0.5"
             >
-              <Upload size={14} className="text-purple-600 dark:text-purple-400" />
-              <span>Upload Timetable/Calendar (Admin)</span>
+              <span>Date-Sheet</span>
+              <ArrowUpRight size={12} />
             </button>
-          )}
-
-          <button
-            type="button"
-            className="px-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 font-bold text-xs shadow-xs group-hover:bg-indigo-600 group-hover:text-white transition-all shrink-0 flex items-center gap-1.5"
-          >
-            <Calendar size={14} />
-            <span>View Date-Sheet & Portions</span>
-            <ArrowUpRight size={13} />
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDismissExam(true);
+                localStorage.setItem('dismiss_ia_banner', 'true');
+              }}
+              className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold px-1"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* ============================================================== */}
-      {/* 2. CAMPUS MARKETPLACE & STUDENT GIGS (SHIFTED TO MY TAB)       */}
-      {/* ============================================================== */}
+      {/* CAMPUS MARKETPLACE & STUDENT GIGS */}
       <MarketplacePage />
 
       {/* Global Modals for Exam Schedule & Admin Upload */}

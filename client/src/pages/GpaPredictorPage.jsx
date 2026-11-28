@@ -10,6 +10,7 @@ import {
   Check
 } from 'lucide-react';
 import api from '../services/api';
+import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 
 export default function GpaPredictorPage() {
   const [courses, setCourses] = useState([]);
@@ -23,7 +24,7 @@ export default function GpaPredictorPage() {
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [syncing, setSyncing] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [isPortalSynced, setIsPortalSynced] = useState(true);
 
@@ -244,12 +245,11 @@ export default function GpaPredictorPage() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={handleSyncPortal}
-            disabled={syncing}
+            onClick={() => setSyncModalOpen(true)}
             className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 transition-colors flex items-center gap-1.5 shadow-xs"
           >
-            <RefreshCw size={12} className={syncing ? 'animate-spin' : ''} />
-            <span>{syncing ? 'Syncing...' : '⚡ Sync Portal'}</span>
+            <RefreshCw size={12} />
+            <span>⚡ Sync Portal</span>
           </button>
 
           <button
@@ -548,6 +548,17 @@ export default function GpaPredictorPage() {
           ))}
         </div>
       </div>
+
+      {/* Direct Atria EDU Portal Crawler Sync Modal */}
+      <AtriaPortalSyncModal
+        isOpen={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        onSuccess={(data) => {
+          loadGpaProfile();
+          setSuccessMsg(data.message || 'Live marks downloaded & synced from Atria Digital Campus!');
+          setTimeout(() => setSuccessMsg(''), 4000);
+        }}
+      />
     </div>
   );
 }

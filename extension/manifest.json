@@ -13,6 +13,7 @@
     "matches": [
       "http://localhost:5188/*",
       "http://127.0.0.1:5188/*",
+      "https://*.onrender.com/*",
       "https://*.campuscircle.app/*",
       "https://*.atria.edu/*"
     ]

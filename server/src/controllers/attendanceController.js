@@ -1,4 +1,6 @@
 import { db } from '../db/db.js';
+import { fetchAtriaPortalRecords } from '../services/atriaPortalService.js';
+import { applyPortalDataToGpa } from './gpaController.js';
 
 // Subject alias dictionary to normalize codes between portal and curriculum
 export const SUBJECT_ALIASES = {
@@ -271,4 +273,55 @@ export async function syncAttendance(req, res) {
 
 export async function getTimetable(req, res) {
   res.json({ timetable: DEFAULT_TIMETABLE });
+}
+
+/**
+ * Server-Side Crawler: Authenticate into Atria Digital Campus (EDUApp)
+ * and directly extract attendance & IA marks tables.
+ */
+export async function crawlerSyncAtriaPortal(req, res) {
+  try {
+    const { username, password } = req.body;
+    if (!username || !password) {
+      return res.status(400).json({ message: 'Atria Portal USN and Password are required.' });
+    }
+
+    const scrapedData = await fetchAtriaPortalRecords(username, password);
+
+    const attendancePayload = {
+      theory: scrapedData.theory || [],
+      laboratory: scrapedData.laboratory || [],
+      electives: scrapedData.electives || [],
+      extractedAt: scrapedData.extractedAt
+    };
+
+    const existingAtt = db.findOne('attendanceRecords', { userId: req.user._id });
+    if (existingAtt) {
+      db.updateById('attendanceRecords', existingAtt._id, {
+        data: attendancePayload,
+        studentUsn: scrapedData.studentUsn
+      });
+    } else {
+      db.insertOne('attendanceRecords', {
+        userId: req.user._id,
+        studentUsn: scrapedData.studentUsn,
+        data: attendancePayload
+      });
+    }
+
+    // Also sync GPA Profile courses with the freshly scraped marks
+    const gpaResult = applyPortalDataToGpa(req.user._id, scrapedData);
+
+    res.json({
+      message: `✓ Successfully synced ${scrapedData.theory.length} Theory & ${scrapedData.laboratory.length} Lab courses from Atria Portal!`,
+      extractedAt: scrapedData.extractedAt,
+      studentUsn: scrapedData.studentUsn,
+      theoryCount: scrapedData.theory.length,
+      labCount: scrapedData.laboratory.length,
+      gpa: gpaResult
+    });
+  } catch (err) {
+    console.error('[Atria Crawler Error]:', err.message);
+    res.status(400).json({ message: err.message || 'Authentication with Atria Digital Campus failed.' });
+  }
 }

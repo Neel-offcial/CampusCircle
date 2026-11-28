@@ -191,58 +191,67 @@ export async function saveGpaProfile(req, res) {
 }
 
 /**
+ * Helper to apply scraped portal data to GPA profile
+ */
+export function applyPortalDataToGpa(userId, portalData) {
+  let coursesToSave = [...DEFAULT_COURSES];
+
+  if (portalData?.theory && Array.isArray(portalData.theory)) {
+    coursesToSave = coursesToSave.map(c => {
+      const match = portalData.theory.find(t => t.code === c.code || t.code?.startsWith(c.code.slice(0, 5)));
+      if (match) {
+        return {
+          ...c,
+          maxIa: match.maxIa || c.maxIa || 60,
+          ia1: match.ia1 !== null && match.ia1 !== undefined ? match.ia1 : c.ia1,
+          ia1IsSynced: match.ia1 !== null && match.ia1 !== undefined,
+          attendancePct: match.percentage || c.attendancePct,
+          conducted: match.conducted || c.conducted,
+          present: match.present || c.present,
+          finalIa: match.finalIa !== null ? match.finalIa : c.finalIa
+        };
+      }
+      return c;
+    });
+  }
+
+  const payload = {
+    userId,
+    courses: coursesToSave,
+    pastSemesters: DEFAULT_PAST_SEMESTERS,
+    targetGpa: 8.75,
+    isPortalSynced: true,
+    syncedAt: new Date().toISOString()
+  };
+
+  const existing = db.findOne('gpaProfiles', { userId });
+  if (existing) {
+    db.updateById('gpaProfiles', existing._id, payload);
+  } else {
+    db.insertOne('gpaProfiles', payload);
+  }
+
+  const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
+  return {
+    courses: payload.courses,
+    analysis
+  };
+}
+
+/**
  * Sync portal data from Atria ERP
  */
 export async function syncPortalMarks(req, res) {
   try {
-    // If client supplied portal scraped data, merge it; otherwise use official Atria portal matrix
     const portalData = req.body.portalData;
-
-    let coursesToSave = [...DEFAULT_COURSES];
-
-    if (portalData?.theory && Array.isArray(portalData.theory)) {
-      coursesToSave = coursesToSave.map(c => {
-        const match = portalData.theory.find(t => t.code === c.code || t.code?.startsWith(c.code.slice(0, 5)));
-        if (match) {
-          return {
-            ...c,
-            maxIa: match.maxIa || c.maxIa || 60,
-            ia1: match.ia1 !== null && match.ia1 !== undefined ? match.ia1 : c.ia1,
-            ia1IsSynced: match.ia1 !== null && match.ia1 !== undefined,
-            attendancePct: match.percentage || c.attendancePct,
-            conducted: match.conducted || c.conducted,
-            present: match.present || c.present,
-            finalIa: match.finalIa !== null ? match.finalIa : c.finalIa
-          };
-        }
-        return c;
-      });
-    }
-
-    const payload = {
-      userId: req.user._id,
-      courses: coursesToSave,
-      pastSemesters: DEFAULT_PAST_SEMESTERS,
-      targetGpa: 8.75,
-      isPortalSynced: true,
-      syncedAt: new Date().toISOString()
-    };
-
-    const existing = db.findOne('gpaProfiles', { userId: req.user._id });
-    if (existing) {
-      db.updateById('gpaProfiles', existing._id, payload);
-    } else {
-      db.insertOne('gpaProfiles', payload);
-    }
-
-    const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
+    const result = applyPortalDataToGpa(req.user._id, portalData);
 
     res.json({
       message: '✓ Successfully downloaded and synced official Atria portal marks!',
-      courses: payload.courses,
+      courses: result.courses,
       isPortalSynced: true,
-      syncedAt: payload.syncedAt,
-      analysis
+      syncedAt: new Date().toISOString(),
+      analysis: result.analysis
     });
   } catch (err) {
     console.error('[GPA] syncPortalMarks error:', err);
