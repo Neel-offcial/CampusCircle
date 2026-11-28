@@ -5,6 +5,7 @@ import {
   TrendingUp,
   Clock,
   Flame,
+  FileCheck,
   Menu,
   X
 } from 'lucide-react';
@@ -126,14 +127,17 @@ export default function Layout() {
           <Clock size={18} />
           <span>Attendance</span>
         </NavLink>
-        <button
-          type="button"
-          onClick={() => setIsMobileNavOpen(true)}
-          className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+        <NavLink
+          to="/assignments"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+              isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
+            }`
+          }
         >
-          <Menu size={18} />
-          <span>Menu</span>
-        </button>
+          <FileCheck size={18} />
+          <span>Assignments</span>
+        </NavLink>
       </nav>
 
       {/* Global Modals */}

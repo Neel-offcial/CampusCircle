@@ -27,6 +27,7 @@ import {
   FileArchive,
   Search,
   ExternalLink,
+  Calendar,
   X
 } from 'lucide-react';
 import api from '../services/api';
@@ -95,6 +96,51 @@ export default function GroupDetailPage() {
 
   // Lightbox / Image Preview Modal
   const [lightboxUrl, setLightboxUrl] = useState(null);
+
+  // Club Event Creation Modal (for Club Admins)
+  const [eventModalOpen, setEventModalOpen] = useState(false);
+  const [eventTitle, setEventTitle] = useState('');
+  const [eventDate, setEventDate] = useState('');
+  const [eventTime, setEventTime] = useState('');
+  const [eventLocation, setEventLocation] = useState('');
+  const [eventDesc, setEventDesc] = useState('');
+  const [eventLinkUrl, setEventLinkUrl] = useState('');
+  const [eventSubmitting, setEventSubmitting] = useState(false);
+  const [eventSuccess, setEventSuccess] = useState('');
+
+  const handleCreateClubEvent = async (e) => {
+    e.preventDefault();
+    if (!eventTitle.trim()) return;
+    setEventSubmitting(true);
+    setEventSuccess('');
+    try {
+      await api.post('/feed/events', {
+        title: eventTitle.trim(),
+        category: 'Club Event',
+        date: eventDate.trim() || 'Upcoming',
+        time: eventTime.trim(),
+        location: eventLocation.trim() || 'Campus',
+        description: eventDesc.trim(),
+        linkUrl: eventLinkUrl.trim() || null,
+        groupId: group._id
+      });
+      setEventSuccess('Event published to Campus Feed successfully!');
+      setTimeout(() => {
+        setEventSuccess('');
+        setEventModalOpen(false);
+        setEventTitle('');
+        setEventDate('');
+        setEventTime('');
+        setEventLocation('');
+        setEventDesc('');
+        setEventLinkUrl('');
+      }, 1200);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to publish event.');
+    } finally {
+      setEventSubmitting(false);
+    }
+  };
 
   // Load Group Details
   const loadGroup = async () => {
@@ -459,6 +505,7 @@ export default function GroupDetailPage() {
   }
 
   const isAdmin = group.myRole === 'admin';
+  const isClub = (group.category || '').toLowerCase().includes('club') || (group.category || '').toLowerCase().includes('society');
 
   return (
     <div className="space-y-6">
@@ -498,10 +545,30 @@ export default function GroupDetailPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-end md:self-center">
+          <div className="flex items-center gap-2.5 self-end md:self-center flex-wrap">
             <span className="text-xs text-slate-400 font-medium">
               {group.memberCount} members
             </span>
+            {isAdmin && isClub && (
+              <button
+                type="button"
+                onClick={() => setEventModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Calendar size={13} />
+                <span>+ Post Club Event</span>
+              </button>
+            )}
+            {isAdmin && !isClub && (
+              <button
+                type="button"
+                onClick={() => setAnnouncementModalOpen(true)}
+                className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors"
+              >
+                <Bell size={13} />
+                <span>+ Update Schedule / Lab IA</span>
+              </button>
+            )}
             <button
               onClick={handleLeaveGroup}
               className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold transition-colors"
@@ -1497,6 +1564,127 @@ export default function GroupDetailPage() {
             >
               ×
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* CLUB EVENT MODAL (FOR CLUB ADMINS) */}
+      {eventModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative">
+            <button
+              onClick={() => setEventModalOpen(false)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 text-lg font-bold"
+            >
+              ×
+            </button>
+
+            <div className="flex items-center gap-2 mb-4">
+              <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 flex items-center justify-center">
+                <Calendar size={18} />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                  Publish Club Event to Feed
+                </h2>
+                <p className="text-[11px] text-slate-400">
+                  Visible to all campus students on Home Feed with external registration link
+                </p>
+              </div>
+            </div>
+
+            {eventSuccess && (
+              <div className="p-3 mb-3 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 size={15} />
+                <span>{eventSuccess}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleCreateClubEvent} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Event Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={eventTitle}
+                  onChange={(e) => setEventTitle(e.target.value)}
+                  placeholder="e.g. Hackathon 2026, Web3 Workshop, Cultural Night"
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Date
+                  </label>
+                  <input
+                    type="text"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    placeholder="e.g. Dec 5, 2026"
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Time / Location
+                  </label>
+                  <input
+                    type="text"
+                    value={eventLocation}
+                    onChange={(e) => setEventLocation(e.target.value)}
+                    placeholder="e.g. Seminar Hall / LH-501"
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Registration Link (Google Forms / Unstop / Luma)
+                </label>
+                <input
+                  type="url"
+                  value={eventLinkUrl}
+                  onChange={(e) => setEventLinkUrl(e.target.value)}
+                  placeholder="https://forms.gle/... or https://unstop.com/..."
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Event Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={eventDesc}
+                  onChange={(e) => setEventDesc(e.target.value)}
+                  placeholder="Eligibility, team size, prizes and agenda..."
+                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEventModalOpen(false)}
+                  className="w-1/3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={eventSubmitting}
+                  className="w-2/3 py-2 text-xs rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold"
+                >
+                  {eventSubmitting ? 'Publishing...' : 'Publish Campus Event'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

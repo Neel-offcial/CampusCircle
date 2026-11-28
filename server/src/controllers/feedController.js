@@ -79,6 +79,49 @@ export async function reactPulse(req, res) {
   }
 }
 
+export async function createEvent(req, res) {
+  try {
+    const { title, category, date, time, location, description, linkUrl, groupId } = req.body;
+    if (!title || !title.trim()) {
+      return res.status(400).json({ message: 'Event title is required.' });
+    }
+
+    let groupName = 'Campus Club';
+    if (groupId) {
+      const group = db.findById('groups', groupId);
+      if (group) {
+        groupName = group.name;
+        const membership = db.findOne('memberships', { groupId, userId: req.user._id });
+        if (!membership || membership.role !== 'admin') {
+          return res.status(403).json({ message: 'Only club/group admins can publish events.' });
+        }
+      }
+    }
+
+    const event = db.insertOne('events', {
+      title: title.trim(),
+      category: category || 'Campus Event',
+      date: date || 'Upcoming',
+      time: time || '',
+      location: location || 'Campus',
+      description: description ? description.trim() : '',
+      linkUrl: linkUrl ? linkUrl.trim() : null,
+      groupId: groupId || null,
+      groupName,
+      creatorId: req.user._id,
+      creatorName: req.user.fullName || req.user.username,
+      goingCount: 1,
+      interestedCount: 0,
+      createdAt: new Date().toISOString()
+    });
+
+    res.status(201).json({ message: 'Event published successfully!', event });
+  } catch (err) {
+    console.error('[Feed] Create event error:', err);
+    res.status(500).json({ message: 'Failed to create event.' });
+  }
+}
+
 // -------------------------------------------------------------
 // CAMPUS EVENTS & FESTS (Offcampuz Style)
 // -------------------------------------------------------------

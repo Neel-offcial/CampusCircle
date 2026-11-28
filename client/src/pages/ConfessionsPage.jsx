@@ -427,45 +427,10 @@ export default function ConfessionsPage() {
             return (
               <div
                 key={c._id}
-                className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm transition-colors flex gap-4"
+                className="p-4 md:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm transition-colors space-y-3"
               >
-                {/* Upvote / Downvote Vertical Pillar */}
-                <div className="flex flex-col items-center justify-start py-1 shrink-0">
-                  <button
-                    onClick={() => handleVote(c._id, 1)}
-                    className={`p-1 rounded-lg transition-colors ${
-                      c.userVote === 1
-                        ? 'text-indigo-600 bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-300 font-bold'
-                        : 'text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40'
-                    }`}
-                    title="Upvote (Click again to undo)"
-                  >
-                    <ChevronUp size={18} />
-                  </button>
-                  <span className={`text-xs font-black font-mono my-0.5 ${
-                    (c.score || 0) > 0
-                      ? 'text-indigo-600 dark:text-indigo-400'
-                      : (c.score || 0) < 0
-                      ? 'text-rose-500'
-                      : 'text-slate-500 dark:text-slate-400'
-                  }`}>
-                    {c.score || 0}
-                  </span>
-                  <button
-                    onClick={() => handleVote(c._id, -1)}
-                    className={`p-1 rounded-lg transition-colors ${
-                      c.userVote === -1
-                        ? 'text-rose-600 bg-rose-100 dark:bg-rose-950 dark:text-rose-300 font-bold'
-                        : 'text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                    }`}
-                    title="Downvote (Click again to undo)"
-                  >
-                    <ChevronDown size={18} />
-                  </button>
-                </div>
-
-                {/* Main Confession Content */}
-                <div className="flex-1 space-y-3">
+                {/* Main Confession Content (100% Full Width) */}
+                <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/40 px-2.5 py-0.5 rounded-full">
                       {c.tag}

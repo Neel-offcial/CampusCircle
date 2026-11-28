@@ -2,23 +2,12 @@ import React, { useState, useEffect } from 'react';
 import {
   TrendingUp,
   Calculator,
-  Award,
   Save,
-  Sparkles,
   CheckCircle2,
-  AlertCircle,
-  Info,
-  BookOpen,
-  History,
   RefreshCw,
-  Sliders,
-  ShieldCheck,
-  Check,
-  HelpCircle,
-  Layers,
+  History,
   Lock,
-  Zap,
-  Target
+  Check
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -37,7 +26,6 @@ export default function GpaPredictorPage() {
   const [syncing, setSyncing] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [isPortalSynced, setIsPortalSynced] = useState(true);
-  const [globalSeeInput, setGlobalSeeInput] = useState(42);
 
   const loadGpaProfile = async () => {
     try {
@@ -61,7 +49,11 @@ export default function GpaPredictorPage() {
     loadGpaProfile();
   }, []);
 
-  // Real-time client side recalculation with exact VTU / Atria 2-IA evaluation rules
+  // Real-time calculation with VTU 2-IA evaluation rules:
+  // Scaled IA = (IA1 + IA2) / 4 (out of 30)
+  // Assignment marks = out of 20
+  // Total CIE = Scaled IA + Assignment (out of 50, strictly locked)
+  // Projected Course Total = Total CIE (50) + Estimated SEE (50) = 100
   function recalculateLocally(currentCourses, currentPastSemesters) {
     let totalCurrentCredits = 0;
     let weightedPointsSum = 0;
@@ -70,26 +62,16 @@ export default function GpaPredictorPage() {
       const credits = Number(c.credits) || 3;
       totalCurrentCredits += credits;
 
-      const maxIa = Number(c.maxIa) || 60;
       const ia1 = Number(c.ia1 !== undefined ? c.ia1 : 0);
-      const ia2 = Number(c.ia2 !== undefined ? c.ia2 : (maxIa === 40 ? 30 : 44));
+      const ia2 = Number(c.ia2 !== undefined ? c.ia2 : 44);
 
-      // EXACT EVALUATION FORMULA:
-      // IA 1 and IA 2 are conducted for 60 marks (or 40 marks).
-      // Sum of both is divided by 4: (IA1 + IA2) / 4 (scales max 120 marks to 30).
-      // If conducted for 40 marks: ((IA1 + IA2) / 80) * 30.
-      let scaledTestMarks;
-      if (maxIa === 60) {
-        scaledTestMarks = (ia1 + ia2) / 4;
-      } else {
-        scaledTestMarks = ((ia1 + ia2) / (2 * maxIa)) * 30;
-      }
-      scaledTestMarks = Number(scaledTestMarks.toFixed(2));
+      // (IA1 + IA2) / 4 scales max 120 marks to 30 marks
+      const scaledTestMarks = Number(((ia1 + ia2) / 4).toFixed(2));
 
       // Assignment marks out of 20
       const assignmentMarks = Math.min(Math.max(Number(c.assignment !== undefined ? c.assignment : 18), 0), 20);
 
-      // Total Internal (CIE) out of 50 marks (STRICTLY COMPUTED, NON-EDITABLE BY USER)
+      // Total Internal (CIE) out of 50 marks (LOCKED & AUTO-COMPUTED)
       const totalCie = Number(Math.min(scaledTestMarks + assignmentMarks, 50).toFixed(1));
 
       // Estimated SEE marks out of 50
@@ -128,16 +110,15 @@ export default function GpaPredictorPage() {
 
       const calculateNeededSee = (targetScore) => {
         const needed = targetScore - totalCie;
-        if (needed > 50) return { marks: null, possible: false, message: 'Unachievable with current CIE' };
-        if (needed <= 18) return { marks: 18, possible: true, message: 'Pass cutoff (18/50)' };
-        return { marks: Math.ceil(needed), possible: true, message: `${Math.ceil(needed)}/50 needed in finals` };
+        if (needed > 50) return { marks: null, possible: false, message: 'Unachievable' };
+        if (needed <= 18) return { marks: 18, possible: true, message: '18/50 (Pass)' };
+        return { marks: Math.ceil(needed), possible: true, message: `${Math.ceil(needed)}/50 in SEE` };
       };
 
       return {
         code: c.code,
         name: c.name,
         credits,
-        maxIa,
         ia1,
         ia1IsSynced: c.ia1IsSynced ?? true,
         ia2,
@@ -198,24 +179,6 @@ export default function GpaPredictorPage() {
     recalculateLocally(updated, pastSemesters);
   };
 
-  const handleToggleMaxIa = (idx) => {
-    const updated = [...courses];
-    const currentMax = Number(updated[idx].maxIa) || 60;
-    updated[idx].maxIa = currentMax === 60 ? 40 : 60;
-    setCourses(updated);
-    recalculateLocally(updated, pastSemesters);
-  };
-
-  const handleQuickApplyGlobalSee = (seeScore) => {
-    setGlobalSeeInput(seeScore);
-    const updated = courses.map((c) => ({
-      ...c,
-      projectedSee: seeScore
-    }));
-    setCourses(updated);
-    recalculateLocally(updated, pastSemesters);
-  };
-
   const handlePastSemChange = (idx, field, value) => {
     const updated = [...pastSemesters];
     updated[idx] = { ...updated[idx], [field]: Number(value) || 0 };
@@ -252,7 +215,7 @@ export default function GpaPredictorPage() {
         isPortalSynced
       });
       setAnalysis(res.data.analysis);
-      setSuccessMsg('Academic marks & What-If calculations saved successfully!');
+      setSuccessMsg('Academic marks & calculations saved successfully!');
       setTimeout(() => setSuccessMsg(''), 3500);
     } catch (err) {
       alert('Failed to save profile.');
@@ -266,409 +229,240 @@ export default function GpaPredictorPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Page Header with Dual Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <TrendingUp size={24} className="text-indigo-600" />
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <TrendingUp size={22} className="text-indigo-600" />
             GPA & 2-IA Performance Predictor
           </h1>
-          <p className="text-xs text-slate-400 font-medium mt-0.5">
-            Official Atria Portal Marks (Locked) + Predicted What-If Inputs (IA-2, Assignment, Estimated SEE)
+          <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+            IA1 locked from portal • Enter remaining IA2, assignment & estimated SEE to project GPA
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Sync from Portal Action Button */}
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={handleSyncPortal}
             disabled={syncing}
-            className="px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors flex items-center gap-1.5 shadow-xs"
+            className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300 font-bold text-xs hover:bg-blue-100 transition-colors flex items-center gap-1.5 shadow-xs"
           >
-            <RefreshCw size={13} className={syncing ? 'animate-spin' : ''} />
-            <span>{syncing ? 'Downloading Portal Data...' : '⚡ Sync Atria ERP Portal'}</span>
+            <RefreshCw size={12} className={syncing ? 'animate-spin' : ''} />
+            <span>{syncing ? 'Syncing...' : '⚡ Sync Portal'}</span>
           </button>
 
-          {/* Save Profile Button */}
           <button
             onClick={handleSaveAndCalculate}
             disabled={saving}
-            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm shadow-indigo-500/20"
+            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs"
           >
-            <Save size={14} />
-            <span>{saving ? 'Saving...' : 'Save Profile & Targets'}</span>
+            <Save size={13} />
+            <span>{saving ? 'Saving...' : 'Save Profile'}</span>
           </button>
         </div>
       </div>
 
-      {/* Success Notification Banner */}
       {successMsg && (
-        <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2 animate-fade-in">
-          <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
+        <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+          <CheckCircle2 size={15} className="text-emerald-500 shrink-0" />
           <span>{successMsg}</span>
         </div>
       )}
 
-      {/* DUAL-COLOR VERIFICATION SYSTEM LEGEND & FORMULA CALLOUT */}
-      <div className="p-4 rounded-3xl bg-slate-50 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                Dual-Color Verification System
-              </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-md font-bold bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                Official VTU Scheme
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Differentiate locked portal marks from what-if estimations. Final CIE / 50 is auto-computed and locked.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3 flex-wrap">
-            {/* Legend 1: Downloaded Portal Data */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-100 dark:bg-blue-950/80 border border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-200 font-bold text-[11px] shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-blue-600"></span>
-              <span>🔵 Downloaded Portal Data (Locked)</span>
-            </div>
-
-            {/* Legend 2: Predicted What-If Value */}
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-100/80 dark:bg-amber-950/70 border-2 border-dashed border-amber-400 dark:border-amber-500 text-amber-950 dark:text-amber-200 font-black text-[11px]">
-              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
-              <span>🟠 Predicted What-If Inputs</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Evaluation Formula Card */}
-        <div className="p-3 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-300 flex flex-col md:flex-row md:items-center justify-between gap-2 font-mono">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-bold text-[10px]">
-              CIE FORMULA
-            </span>
-            <span>
-              Scaled IA (out of 30) = <strong>(IA1 + IA2) / 4</strong> <span className="text-slate-400">[for Max IA 60]</span> + <strong>Assignment (20)</strong> = <strong>CIE / 50</strong>
-            </span>
-          </div>
-          <div className="flex items-center gap-2 shrink-0 text-slate-500">
-            <Lock size={12} className="text-amber-500" />
-            <span>Total CIE (50) is non-editable. Enter Estimated SEE (50) to project GPA.</span>
-          </div>
-        </div>
-      </div>
-
-      {/* Top Prediction Summary Cards (Projected SGPA & Trajectory) */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      {/* Compact Top Prediction Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {/* Card 1: Projected SGPA */}
-        <div className="p-5 rounded-3xl bg-gradient-to-br from-[#ede9fe] to-[#e0e7ff] border border-indigo-200 text-indigo-950 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">Projected SGPA (Sem V)</span>
-            <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-indigo-600 text-white">Live</span>
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-indigo-50 to-indigo-100/70 dark:from-indigo-950/40 dark:to-indigo-900/30 border border-indigo-200/80 dark:border-indigo-800/60">
+          <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700 dark:text-indigo-300 block">
+            Projected SGPA
+          </span>
+          <div className="flex items-baseline gap-1 mt-1">
+            <span className="text-2xl font-black text-indigo-950 dark:text-indigo-100">
+              {analysis?.predictedSgpa || 8.86}
+            </span>
+            <span className="text-[10px] font-bold text-slate-500">/ 10</span>
           </div>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-3xl font-black tracking-tight">{analysis?.predictedSgpa || 8.86}</span>
-            <span className="text-xs font-bold text-emerald-700">/ 10.0</span>
-          </div>
-          <p className="text-[11px] text-indigo-800/80 mt-1">
-            Real-time VTU formula combining portal IA-1 + what-if IA-2 + estimated SEE
-          </p>
+          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5 block">
+            Sem V Projected
+          </span>
         </div>
 
-        {/* Card 2: Projected Cumulative CGPA */}
-        <div className="p-5 rounded-3xl bg-gradient-to-br from-[#fef9c3] to-[#fef08a] border border-amber-200 text-amber-950 shadow-sm">
-          <span className="text-[10px] font-black uppercase tracking-wider text-amber-700">Cumulative CGPA</span>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-3xl font-black tracking-tight">{analysis?.predictedCgpa || 8.53}</span>
-            <span className="text-xs font-bold text-emerald-700">
-              {analysis?.cgpaChange >= 0 ? `▲ +${analysis?.cgpaChange}` : `▼ ${analysis?.cgpaChange}`}
+        {/* Card 2: Cumulative CGPA */}
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-amber-50 to-amber-100/70 dark:from-amber-950/40 dark:to-amber-900/30 border border-amber-200/80 dark:border-amber-800/60">
+          <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300 block">
+            Cumulative CGPA
+          </span>
+          <div className="flex items-baseline gap-1.5 mt-1">
+            <span className="text-2xl font-black text-amber-950 dark:text-amber-100">
+              {analysis?.predictedCgpa || 8.53}
+            </span>
+            <span className="text-[10px] font-bold text-emerald-600">
+              {analysis?.cgpaChange >= 0 ? `+${analysis?.cgpaChange}` : `${analysis?.cgpaChange}`}
             </span>
           </div>
-          <p className="text-[11px] text-amber-800/80 mt-1">Across all 5 completed & projected semesters</p>
+          <span className="text-[10px] text-amber-700 dark:text-amber-400 mt-0.5 block">
+            Sem 1 to 5 Combined
+          </span>
         </div>
 
-        {/* Card 3: Prior Accredited CGPA */}
-        <div className="p-5 rounded-3xl bg-gradient-to-br from-[#ffe4e6] to-[#fecdd3] border border-rose-200 text-rose-950 shadow-sm">
-          <span className="text-[10px] font-black uppercase tracking-wider text-rose-700">Previous CGPA (Sem 1 to 4)</span>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="text-3xl font-black tracking-tight">{analysis?.previousCgpa || 8.45}</span>
-            <span className="text-xs font-bold text-slate-600">84 Credits</span>
+        {/* Card 3: Previous CGPA */}
+        <div className="p-3.5 rounded-2xl bg-gradient-to-br from-rose-50 to-rose-100/70 dark:from-rose-950/40 dark:to-rose-900/30 border border-rose-200/80 dark:border-rose-800/60">
+          <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-300 block">
+            Previous CGPA
+          </span>
+          <div className="flex items-baseline gap-1 mt-1">
+            <span className="text-2xl font-black text-rose-950 dark:text-rose-100">
+              {analysis?.previousCgpa || 8.45}
+            </span>
+            <span className="text-[10px] font-bold text-slate-500">84 cr</span>
           </div>
-          <p className="text-[11px] text-rose-800/80 mt-1">Accredited record from prior completed semesters</p>
+          <span className="text-[10px] text-rose-600 dark:text-rose-400 mt-0.5 block">
+            Sem 1 to 4 Record
+          </span>
         </div>
 
-        {/* Card 4: Portal Sync Tag */}
-        <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
-          <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Atria Portal Link</span>
-            <div className="flex items-center gap-1.5 mt-2">
-              <ShieldCheck size={20} className="text-emerald-500" />
-              <span className="text-sm font-black text-slate-900 dark:text-white">ERP Verified ✓</span>
-            </div>
-            <p className="text-[11px] text-slate-400 mt-1">atriadigitalcampus.com/EDUApp</p>
+        {/* Card 4: Evaluation Formula Tag */}
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+            CIE Formula
+          </span>
+          <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 mt-1">
+            (IA1 + IA2) / 4 + Assign = 50
           </div>
-          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 mt-2">
-            {courses.length} courses loaded
+          <span className="text-[10px] text-slate-400 mt-0.5 block">
+            Total CIE / 50 is auto-locked
           </span>
         </div>
       </div>
 
-      {/* INTERACTIVE ESTIMATED SEE PRESET TOOLBAR */}
-      <div className="p-4 rounded-3xl bg-amber-500/10 dark:bg-amber-950/30 border border-amber-300/60 dark:border-amber-700/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Target size={18} className="text-amber-600 dark:text-amber-400 shrink-0" />
-          <div>
-            <span className="text-xs font-black text-amber-950 dark:text-amber-200 block">
-              Quick-Estimate Semester Finals (SEE out of 50)
-            </span>
-            <span className="text-[10px] text-amber-800/80 dark:text-amber-400">
-              Apply estimated exam score across all subjects at once, or fine-tune individually below.
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-bold text-slate-500">Presets:</span>
-          {[
-            { label: '35 / 50 (B+)', val: 35 },
-            { label: '40 / 50 (A)', val: 40 },
-            { label: '44 / 50 (A+)', val: 44 },
-            { label: '48 / 50 (O)', val: 48 }
-          ].map((preset) => (
-            <button
-              key={preset.val}
-              type="button"
-              onClick={() => handleQuickApplyGlobalSee(preset.val)}
-              className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all ${
-                globalSeeInput === preset.val
-                  ? 'bg-amber-500 text-white shadow-xs'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-amber-100/50'
-              }`}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* SECTION: CURRENT SEMESTER 5 COURSE-WISE MARKS TABLE */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-x-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Calculator size={18} className="text-indigo-600" />
-              Semester V Course Breakdown (Official Portal vs. What-If)
-            </h2>
-            <p className="text-xs text-slate-400">
-              IA1 is locked from portal. You only enter remaining IA2 & Assignment + Estimated SEE. Final CIE / 50 is strictly auto-calculated.
-            </p>
-          </div>
-          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-3 py-1 rounded-xl self-start sm:self-auto">
-            VTU 2-IA Model: Max 50 CIE + 50 SEE
+      {/* COMPACT COURSE-WISE MARKS BREAKDOWN TABLE */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-x-auto">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <Calculator size={15} className="text-indigo-600" />
+            Semester V Marks Breakdown
+          </h2>
+          <span className="text-[10px] font-mono text-slate-400">
+            {courses.length} Courses
           </span>
         </div>
 
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              <th className="py-3 px-2">Course Name</th>
-              <th className="py-3 px-2 text-center">Max IA</th>
-              <th className="py-3 px-2 text-center">Credits</th>
-              <th className="py-3 px-2 text-center bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 rounded-t-xl">
-                🔵 IA-1 (Portal)
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+              <th className="py-2 px-2">Code</th>
+              <th className="py-2 px-1.5 text-center">Cr</th>
+              <th className="py-2 px-1.5 text-center bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 rounded-t-lg">
+                IA-1 (Portal)
               </th>
-              <th className="py-3 px-2 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-xl">
-                🟠 Remaining IA-2
+              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-lg">
+                IA-2 (What-If)
               </th>
-              <th className="py-3 px-2 text-center">Scaled IA / 30</th>
-              <th className="py-3 px-2 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
-                🟠 Assign (20)
+              <th className="py-2 px-1.5 text-center">IA / 30</th>
+              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
+                Assign / 20
               </th>
-              <th className="py-3 px-2 text-center bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200">
-                🔒 Total CIE / 50
+              <th className="py-2 px-1.5 text-center bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200">
+                🔒 CIE / 50
               </th>
-              <th className="py-3 px-2 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-xl">
-                🟠 Estimated SEE / 50
+              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-lg">
+                SEE / 50
               </th>
-              <th className="py-3 px-2 text-center">Total / 100</th>
-              <th className="py-3 px-2 text-center">Grade</th>
-              <th className="py-3 px-2 text-left">Target SEE Requirement</th>
+              <th className="py-2 px-1.5 text-center">Total / 100</th>
+              <th className="py-2 px-1.5 text-center">Grade</th>
+              <th className="py-2 px-2 text-left">Target SEE</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {courses.map((course, idx) => {
               const pred = analysis?.subjects?.[idx];
-              const maxIa = Number(course.maxIa) || 60;
               const ia1Val = course.ia1 !== undefined ? course.ia1 : 0;
-              const ia2Val = course.ia2 !== undefined ? course.ia2 : (maxIa === 40 ? 30 : 44);
+              const ia2Val = course.ia2 !== undefined ? course.ia2 : 44;
               const assignVal = course.assignment !== undefined ? course.assignment : 18;
               const projSeeVal = course.projectedSee !== undefined ? course.projectedSee : 40;
 
-              // Formula: (ia1 + ia2) / 4 for 60 marks, or ((ia1 + ia2) / (2 * maxIa)) * 30
-              const scaledIa = maxIa === 60
-                ? ((Number(ia1Val) + Number(ia2Val)) / 4).toFixed(1)
-                : (((Number(ia1Val) + Number(ia2Val)) / (2 * maxIa)) * 30).toFixed(1);
+              const scaledIa = ((Number(ia1Val) + Number(ia2Val)) / 4).toFixed(1);
 
               return (
-                <tr key={course.code} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition-colors">
-                  {/* Course Details */}
-                  <td className="py-3 px-2">
-                    <span className="font-bold text-slate-900 dark:text-white block">{course.name}</span>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className="text-[10px] text-slate-400 font-mono font-semibold">{course.code}</span>
-                      <span className="text-[10px] font-bold text-slate-500">
-                        {course.conducted > 0 ? `${course.present}/${course.conducted} (${course.attendancePct}%)` : ''}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* Max IA Toggle / Indicator */}
-                  <td className="py-3 px-2 text-center">
-                    <button
-                      type="button"
-                      title="Click to toggle between 60 and 40 Max IA"
-                      onClick={() => handleToggleMaxIa(idx)}
-                      className="px-2 py-0.5 rounded-lg font-mono font-bold text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 transition-colors"
-                    >
-                      {maxIa}
-                    </button>
-                  </td>
-
-                  {/* Credits */}
-                  <td className="py-3 px-2 text-center font-bold text-slate-700 dark:text-slate-300">
-                    {course.credits}
-                  </td>
-
-                  {/* COLOR 1: DOWNLOADED OFFICIAL PORTAL DATA (BLUE) */}
-                  <td className="py-3 px-2 text-center bg-blue-50/30 dark:bg-blue-950/20">
-                    {course.ia1IsSynced ? (
-                      <div className="inline-flex flex-col items-center">
-                        <div className="px-2.5 py-1 rounded-xl bg-blue-100 dark:bg-blue-950/80 border border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-200 font-mono font-black text-xs shadow-xs">
-                          {ia1Val} <span className="text-[9px] font-normal opacity-70">/ {maxIa}</span>
-                        </div>
-                        <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 mt-0.5 flex items-center gap-0.5">
-                          <Check size={9} /> Portal
-                        </span>
-                      </div>
-                    ) : (
-                      <input
-                        type="number"
-                        min="0"
-                        max={maxIa}
-                        value={ia1Val}
-                        onChange={(e) => handleCourseChange(idx, 'ia1', e.target.value)}
-                        className="w-14 px-1.5 py-1 text-center rounded-xl bg-slate-50 border border-slate-300 font-bold text-xs"
-                      />
-                    )}
-                  </td>
-
-                  {/* COLOR 2: PREDICTED WHAT-IF VALUE: REMAINING IA-2 (AMBER DASHED) */}
-                  <td className="py-3 px-2 text-center bg-amber-50/30 dark:bg-amber-950/20">
-                    {course.ia2IsSynced ? (
-                      <div className="inline-flex flex-col items-center">
-                        <div className="px-2.5 py-1 rounded-xl bg-blue-100 dark:bg-blue-950/80 border border-blue-300 dark:border-blue-700 text-blue-900 dark:text-blue-200 font-mono font-black text-xs">
-                          {ia2Val} <span className="text-[9px] font-normal opacity-70">/ {maxIa}</span>
-                        </div>
-                        <span className="text-[9px] font-bold text-blue-600 dark:text-blue-400 mt-0.5 flex items-center gap-0.5">
-                          <Check size={9} /> Portal
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="inline-flex flex-col items-center">
-                        <input
-                          type="number"
-                          min="0"
-                          max={maxIa}
-                          value={ia2Val}
-                          onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value)}
-                          className="w-14 px-1.5 py-1 text-center rounded-xl bg-amber-50 dark:bg-amber-950/60 border-2 border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-xs"
-                        />
-                        <span className="text-[9px] font-black text-amber-700 dark:text-amber-300 mt-0.5">
-                          ✨ What-If
-                        </span>
-                      </div>
-                    )}
-                  </td>
-
-                  {/* Scaled IA Average (out of 30) */}
-                  <td className="py-3 px-2 text-center">
-                    <div className="inline-flex flex-col items-center">
-                      <span className="font-mono font-bold text-slate-700 dark:text-slate-300 text-xs">
-                        {scaledIa} <span className="text-[9px] text-slate-400 font-normal">/ 30</span>
-                      </span>
-                      <span className="text-[8px] text-slate-400 font-mono">
-                        {maxIa === 60 ? 'sum/4' : 'sum/80*30'}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* COLOR 2: PREDICTED WHAT-IF ASSIGNMENT (AMBER DASHED) */}
-                  <td className="py-3 px-2 text-center bg-amber-50/30 dark:bg-amber-950/20">
-                    {course.assignmentIsSynced ? (
-                      <span className="font-mono font-bold text-blue-700 dark:text-blue-300 text-xs">
-                        {assignVal} / 20
-                      </span>
-                    ) : (
-                      <div className="inline-flex flex-col items-center">
-                        <input
-                          type="number"
-                          min="0"
-                          max="20"
-                          value={assignVal}
-                          onChange={(e) => handleCourseChange(idx, 'assignment', e.target.value)}
-                          className="w-12 px-1.5 py-1 text-center rounded-xl bg-amber-50 dark:bg-amber-950/60 border-2 border-dashed border-amber-400 dark:border-amber-500 font-bold text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
-                        />
-                        <span className="text-[8px] font-bold text-amber-700 dark:text-amber-300 mt-0.5">/ 20</span>
-                      </div>
-                    )}
-                  </td>
-
-                  {/* STRICTLY COMPUTED & LOCKED TOTAL CIE / 50 (NON-EDITABLE) */}
-                  <td className="py-3 px-2 text-center bg-slate-50/80 dark:bg-slate-800/60">
-                    <div className="inline-flex flex-col items-center">
-                      <span className="px-2.5 py-1 rounded-xl bg-indigo-100/80 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-black text-xs flex items-center gap-1 shadow-xs">
-                        <Lock size={10} className="text-indigo-500 shrink-0" />
-                        {pred ? pred.totalCie : 42} <span className="text-[9px] font-normal opacity-70">/ 50</span>
-                      </span>
-                      <span className="text-[8px] font-bold text-slate-400 mt-0.5">
-                        Locked (Auto)
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* COLOR 2: OPTION TO ENTER ESTIMATED SEE MARKS (OUT OF 50) */}
-                  <td className="py-3 px-2 text-center bg-amber-50/30 dark:bg-amber-950/20">
-                    <div className="inline-flex flex-col items-center">
-                      <input
-                        type="number"
-                        min="0"
-                        max="50"
-                        value={projSeeVal}
-                        onChange={(e) => handleCourseChange(idx, 'projectedSee', e.target.value)}
-                        className="w-14 px-1.5 py-1 text-center rounded-xl bg-amber-50 dark:bg-amber-950/60 border-2 border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-xs"
-                      />
-                      <span className="text-[9px] font-bold text-slate-400 mt-0.5">
-                        {projSeeVal < 18 ? (
-                          <span className="text-rose-500 font-black">{'<18 (Fail)'}</span>
-                        ) : (
-                          'out of 50'
-                        )}
-                      </span>
-                    </div>
-                  </td>
-
-                  {/* Final Total Course Marks out of 100 */}
-                  <td className="py-3 px-2 text-center">
-                    <span className="font-mono font-black text-slate-900 dark:text-white text-xs">
-                      {pred ? pred.finalProjectedTotal : 82} <span className="text-[9px] text-slate-400 font-normal">/ 100</span>
+                <tr key={course.code} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
+                  {/* Subject Code Only (No long name) */}
+                  <td className="py-2 px-2 whitespace-nowrap">
+                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/50 dark:border-indigo-800 text-[11px]">
+                      {course.code}
                     </span>
                   </td>
 
-                  {/* Projected Grade */}
-                  <td className="py-3 px-2 text-center">
+                  {/* Credits */}
+                  <td className="py-2 px-1.5 text-center font-bold text-slate-600 dark:text-slate-400">
+                    {course.credits}
+                  </td>
+
+                  {/* IA-1: Portal Locked */}
+                  <td className="py-2 px-1.5 text-center bg-blue-50/30 dark:bg-blue-950/20">
+                    <span className="font-mono font-black text-blue-900 dark:text-blue-200 text-xs px-2 py-0.5 rounded-lg bg-blue-100/80 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 inline-block">
+                      {ia1Val}
+                    </span>
+                  </td>
+
+                  {/* IA-2: What-If Editable */}
+                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                    <input
+                      type="number"
+                      min="0"
+                      max="60"
+                      value={ia2Val}
+                      onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value)}
+                      className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </td>
+
+                  {/* Scaled IA / 30 */}
+                  <td className="py-2 px-1.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300 text-xs">
+                    {scaledIa}
+                  </td>
+
+                  {/* Assignment / 20 */}
+                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                    <input
+                      type="number"
+                      min="0"
+                      max="20"
+                      value={assignVal}
+                      onChange={(e) => handleCourseChange(idx, 'assignment', e.target.value)}
+                      className="w-11 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-bold text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </td>
+
+                  {/* Total CIE / 50 (Locked Auto) */}
+                  <td className="py-2 px-1.5 text-center bg-slate-50/80 dark:bg-slate-800/60">
+                    <span className="px-2 py-0.5 rounded-lg bg-indigo-100/80 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-black text-xs inline-flex items-center gap-1">
+                      <Lock size={9} className="text-indigo-500" />
+                      {pred ? pred.totalCie : 42}
+                    </span>
+                  </td>
+
+                  {/* Estimated SEE / 50 (What-If Editable) */}
+                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                    <input
+                      type="number"
+                      min="0"
+                      max="50"
+                      value={projSeeVal}
+                      onChange={(e) => handleCourseChange(idx, 'projectedSee', e.target.value)}
+                      className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                    />
+                  </td>
+
+                  {/* Total / 100 */}
+                  <td className="py-2 px-1.5 text-center font-mono font-black text-slate-900 dark:text-white text-xs">
+                    {pred ? pred.finalProjectedTotal : 82}
+                  </td>
+
+                  {/* Grade */}
+                  <td className="py-2 px-1.5 text-center">
                     <span
-                      className={`inline-block px-2 py-0.5 rounded-lg text-xs font-black ${
+                      className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-black ${
                         pred?.gradeLabel === 'O'
                           ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                           : pred?.gradeLabel === 'A+'
@@ -682,26 +476,13 @@ export default function GpaPredictorPage() {
                           : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                       }`}
                     >
-                      {pred ? pred.gradeLabel : 'A+'} ({pred ? pred.projectedGradePoint : 9})
+                      {pred ? pred.gradeLabel : 'A+'}
                     </span>
                   </td>
 
-                  {/* Requirements for Grade Target */}
-                  <td className="py-3 px-2">
-                    <div className="space-y-0.5 text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-extrabold text-purple-600 dark:text-purple-400">Grade O:</span>
-                        <span className="text-slate-500 font-medium">
-                          {pred?.seeRequirement?.gradeO?.message || 'Need 48/50 in SEE'}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400">Grade A+:</span>
-                        <span className="text-slate-500 font-medium">
-                          {pred?.seeRequirement?.gradeAplus?.message || 'Need 38/50 in SEE'}
-                        </span>
-                      </div>
-                    </div>
+                  {/* Target SEE */}
+                  <td className="py-2 px-2 text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <span className="font-bold text-emerald-600">A+:</span> {pred?.seeRequirement?.gradeAplus?.message || '38/50'}
                   </td>
                 </tr>
               );
@@ -710,41 +491,34 @@ export default function GpaPredictorPage() {
         </table>
       </div>
 
-      {/* SECTION: PAST SEMESTERS RECORD (Sem 1 to 4) */}
-      <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <History size={18} className="text-indigo-600" />
-              Past Semesters Accredited Record (Sem 1 to 4)
-            </h2>
-            <p className="text-xs text-slate-400">
-              Input your official VTU SGPAs from prior marks cards to calculate your baseline CGPA.
-            </p>
-          </div>
-          <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-3 py-1 rounded-xl">
-            Previous CGPA: {analysis?.previousCgpa || 8.45}
+      {/* COMPACT PAST SEMESTERS RECORD (Sem 1 to 4) */}
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
+        <div className="flex items-center justify-between mb-3">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+            <History size={15} className="text-indigo-600" />
+            Past Semesters Record (Sem 1 to 4)
+          </h2>
+          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+            Baseline CGPA: {analysis?.previousCgpa || 8.45}
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
           {pastSemesters.map((sem, idx) => (
             <div
               key={sem.semester}
-              className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-3"
+              className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
                   {sem.semester}
                 </span>
-                <span className="text-[10px] text-slate-400 font-medium">Completed</span>
+                <span className="text-[9px] text-slate-400 font-medium">Completed</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                    SGPA (0 - 10)
-                  </label>
+                  <label className="block text-[9px] text-slate-400 mb-0.5">SGPA</label>
                   <input
                     type="number"
                     step="0.01"
@@ -752,20 +526,18 @@ export default function GpaPredictorPage() {
                     max="10"
                     value={sem.sgpa}
                     onChange={(e) => handlePastSemChange(idx, 'sgpa', e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs text-center font-bold rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                    className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                    Credits
-                  </label>
+                  <label className="block text-[9px] text-slate-400 mb-0.5">Credits</label>
                   <input
                     type="number"
                     min="1"
                     max="30"
                     value={sem.credits}
                     onChange={(e) => handlePastSemChange(idx, 'credits', e.target.value)}
-                    className="w-full px-2.5 py-1.5 text-xs text-center font-bold rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                    className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                   />
                 </div>
               </div>

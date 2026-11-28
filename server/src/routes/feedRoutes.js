@@ -4,6 +4,7 @@ import {
   createPulse,
   reactPulse,
   getEvents,
+  createEvent,
   rsvpEvent,
   getFeedPosts,
   createFeedPost,
@@ -25,6 +26,7 @@ router.post('/pulses/:pulseId/react', reactPulse);
 
 // Campus Events & Fests
 router.get('/events', getEvents);
+router.post('/events', requireVerified, createEvent);
 router.post('/events/:eventId/rsvp', rsvpEvent);
 
 // Newsfeed Posts & Polls
