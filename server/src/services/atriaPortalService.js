@@ -39,8 +39,8 @@ export async function fetchAtriaPortalRecords(username, password) {
 
   let cookies = {};
 
-  // Step 1: GET Login Page to retrieve CSRF token and initial session cookie
-  const loginPageRes = await fetch(`${BASE_URL}/`, {
+  // Step 1: GET Student Login Page to retrieve CSRF token and initial session cookie
+  const loginPageRes = await fetch(`${BASE_URL}/student/`, {
     headers: {
       'User-Agent': USER_AGENT,
       'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
@@ -54,22 +54,22 @@ export async function fetchAtriaPortalRecords(username, password) {
   const csrfToken = $login('input[name="_token"]').val();
 
   if (!csrfToken) {
-    throw new Error('Unable to contact Atria Portal authentication gateway (CSRF token missing).');
+    throw new Error('Unable to contact Atria Student Portal (CSRF token missing).');
   }
 
-  // Step 2: POST credentials to /EDUApp/auth
+  // Step 2: POST credentials to /EDUApp/student with admission_no
   const formData = new URLSearchParams();
   formData.append('_token', csrfToken);
-  formData.append('username', cleanUsername);
+  formData.append('admission_no', cleanUsername);
   formData.append('password', cleanPassword);
 
-  const authRes = await fetch(`${BASE_URL}/auth`, {
+  const authRes = await fetch(`${BASE_URL}/student`, {
     method: 'POST',
     headers: {
       'User-Agent': USER_AGENT,
       'Content-Type': 'application/x-www-form-urlencoded',
       'Cookie': serializeCookies(cookies),
-      'Referer': `${BASE_URL}/`,
+      'Referer': `${BASE_URL}/student/`,
       'Origin': 'https://atriadigitalcampus.com'
     },
     body: formData.toString(),
@@ -82,15 +82,35 @@ export async function fetchAtriaPortalRecords(username, password) {
   const redirectLocation = authRes.headers.get('location') || '';
   const authStatus = authRes.status;
 
-  // A failed login in Laravel either redirects back to /EDUApp/ or /EDUApp/login with an error, or returns 200 with invalid msg
+  // A failed login in Laravel redirects back to /student/ with a flash session error
+  if (
+    redirectLocation.endsWith('/student/') ||
+    redirectLocation.endsWith('/student') ||
+    redirectLocation.includes('login')
+  ) {
+    try {
+      const flashRes = await fetch(redirectLocation || `${BASE_URL}/student/`, {
+        headers: {
+          'User-Agent': USER_AGENT,
+          'Cookie': serializeCookies(cookies)
+        }
+      });
+      const flashHtml = await flashRes.text();
+      const $flash = cheerio.load(flashHtml);
+      const flashMsg = $flash('.alert, .text-danger, .invalid-feedback').text().trim();
+      if (flashMsg) {
+        throw new Error(flashMsg);
+      }
+    } catch (e) {
+      if (e.message && e.message !== 'Failed to fetch') throw e;
+    }
+    throw new Error('Incorrect Admission No. / Password. Please check your Atria Portal login details.');
+  }
+
   if (authStatus === 200) {
     const authHtml = await authRes.text();
-    if (authHtml.includes('login_form') || authHtml.toLowerCase().includes('invalid')) {
-      throw new Error('Invalid USN or Password. Please check your Atria Portal login details.');
-    }
-  } else if (authStatus === 302 || authStatus === 301) {
-    if (redirectLocation.endsWith('/EDUApp') || redirectLocation.endsWith('/EDUApp/') || redirectLocation.includes('login')) {
-      throw new Error('Invalid USN or Password. Authentication failed on Atria Digital Campus.');
+    if (authHtml.includes('login_form') || authHtml.toLowerCase().includes('incorrect')) {
+      throw new Error('Incorrect Admission No. / Password. Please check your Atria Portal login details.');
     }
   }
 

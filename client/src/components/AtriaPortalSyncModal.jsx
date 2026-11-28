@@ -107,7 +107,7 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Portal USN / Username *
+              Admission No. / USN *
             </label>
             <div className="relative">
               <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -118,7 +118,7 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
                 disabled={loading}
                 value={usn}
                 onChange={(e) => setUsn(e.target.value.toUpperCase())}
-                placeholder="e.g. 1AT22CS085"
+                placeholder="e.g. 1AT22CS085 or Admission No."
                 className="w-full pl-10 pr-3.5 py-2.5 text-xs font-mono font-bold uppercase rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
@@ -154,12 +154,12 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
             </label>
 
             <a
-              href="https://atriadigitalcampus.com/EDUApp/"
+              href="https://atriadigitalcampus.com/EDUApp/student/"
               target="_blank"
               rel="noreferrer"
               className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
             >
-              <span>Portal URL</span>
+              <span>Student Portal URL</span>
               <ExternalLink size={10} />
             </a>
           </div>
