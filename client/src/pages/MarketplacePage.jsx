@@ -176,93 +176,40 @@ export default function MarketplacePage() {
   };
 
   return (
-    <div className="space-y-8 max-w-6xl mx-auto pb-12">
-      {/* CATCHY HERO BANNER */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#12192e] via-[#1a233d] to-[#0e1424] border border-blue-900/40 p-6 md:p-8 text-white shadow-xl">
-        <div className="relative z-10 max-w-3xl space-y-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-500/30 text-blue-300 text-xs font-bold uppercase tracking-wider">
-            <ShoppingBag size={13} className="text-blue-400" />
-            <span>CampusCircle Marketplace • Student Gig & Project Exchange</span>
-          </div>
-
-          <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white">
-            Late-Night Project Panic? We've Got You Covered. 🤝
+    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+      {/* Sleek Minimal Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <ShoppingBag size={22} className="text-blue-600" />
+            Student Marketplace
           </h1>
-
-          <p className="text-xs md:text-sm text-blue-200/80 leading-relaxed font-medium">
-            100% Anonymous Peer Trading • Verified <strong>@atria.edu</strong> Students • Full-Stack Mini Projects, Handwritten VTU Records, Hardware Lab Kits, and Solved Question Banks.
+          <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+            Peer projects, handwritten records, kits & study material
           </p>
-
-          <div className="pt-2 flex items-center gap-3 flex-wrap">
-            <button
-              onClick={() => setCreateModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-lg shadow-blue-500/25 transition-all flex items-center gap-1.5"
-            >
-              <Plus size={15} />
-              <span>Post a Project or Gig</span>
-            </button>
-
-            <button
-              onClick={() => setInboxOpen(true)}
-              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white font-semibold text-xs transition-colors flex items-center gap-2 backdrop-blur-sm"
-            >
-              <Lock size={13} className="text-emerald-400" />
-              <span>Confidential Inquiries</span>
-              {conversations.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-blue-500 text-[10px] font-mono font-bold">
-                  {conversations.length}
-                </span>
-              )}
-            </button>
-          </div>
         </div>
 
-        {/* Decorative elements */}
-        <div className="absolute -right-10 -bottom-10 w-72 h-72 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
-      </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setCreateModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5"
+          >
+            <Plus size={14} />
+            <span>Post Gig / Item</span>
+          </button>
 
-      {/* THREE VALUE PILLARS (Privacy, Viva-Safe, Direct Trade) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-start gap-3 shadow-sm">
-          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600">
-            <Lock size={18} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-              Blind In-App Chat Relay
-            </h4>
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Neither party sees real names, emails, or USNs. Chat happens masked as <code className="text-indigo-600 font-mono">Buyer #402</code> ↔ <code className="text-indigo-600 font-mono">Seller #819</code>.
-            </p>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-start gap-3 shadow-sm">
-          <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600">
-            <ShieldCheck size={18} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-              100% Viva-Ready Code
-            </h4>
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Mini-projects come structured for Atria/VTU evaluation with IEEE base paper summaries, system architecture, and viva question banks.
-            </p>
-          </div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex items-start gap-3 shadow-sm">
-          <div className="p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600">
-            <Zap size={18} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-              Zero Commission / Peer Trade
-            </h4>
-            <p className="text-[11px] text-slate-400 mt-0.5 leading-relaxed">
-              Direct student-to-student exchange. Pay via UPI, barter for another subject's notes, or share freely with classmates.
-            </p>
-          </div>
+          <button
+            onClick={() => setInboxOpen(true)}
+            className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors flex items-center gap-1.5"
+          >
+            <Lock size={13} className="text-emerald-500" />
+            <span>Inquiries</span>
+            {conversations.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-blue-600 text-white text-[10px] font-mono font-bold">
+                {conversations.length}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 

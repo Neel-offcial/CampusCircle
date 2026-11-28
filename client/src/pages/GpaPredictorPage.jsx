@@ -235,10 +235,10 @@ export default function GpaPredictorPage() {
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
             <TrendingUp size={22} className="text-indigo-600" />
-            GPA & 2-IA Performance Predictor
+            GPA Predictor
           </h1>
           <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
-            IA1 locked from portal • Enter remaining IA2, assignment & estimated SEE to project GPA
+            Enter remaining IA2, assignment & estimated SEE to calculate semester GPA
           </p>
         </div>
 
@@ -322,16 +322,19 @@ export default function GpaPredictorPage() {
           </span>
         </div>
 
-        {/* Card 4: Evaluation Formula Tag */}
+        {/* Card 4: Total Credits */}
         <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between">
           <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
-            CIE Formula
+            Sem V Credits
           </span>
-          <div className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 mt-1">
-            (IA1 + IA2) / 4 + Assign = 50
+          <div className="flex items-baseline gap-1 mt-1">
+            <span className="text-2xl font-black text-slate-900 dark:text-white">
+              {analysis?.totalCredits || 20}
+            </span>
+            <span className="text-[10px] font-bold text-slate-400">Credits</span>
           </div>
-          <span className="text-[10px] text-slate-400 mt-0.5 block">
-            Total CIE / 50 is auto-locked
+          <span className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-0.5 block">
+            {courses.length} courses loaded
           </span>
         </div>
       </div>

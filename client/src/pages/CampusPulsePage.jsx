@@ -816,10 +816,10 @@ export default function CampusPulsePage() {
                   <span className="text-base">🎯</span>
                   <div>
                     <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      Two-Color GPA Predictor
+                      GPA Predictor
                     </span>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      (IA1+IA2)/4 + 20 vtucode formula
+                      Estimate semester SGPA
                     </p>
                   </div>
                 </div>
@@ -834,10 +834,10 @@ export default function CampusPulsePage() {
                   <span className="text-base">📊</span>
                   <div>
                     <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      Attendance Radar & Shortage
+                      Attendance Tracker
                     </span>
                     <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Track 75% VTU mandatory cutoff
+                      Weekly timetable & records
                     </p>
                   </div>
                 </div>

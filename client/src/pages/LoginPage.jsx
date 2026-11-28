@@ -57,23 +57,23 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div className="my-8 space-y-3">
+          <div className="my-8 space-y-2.5">
             <div className="flex items-center gap-2.5 text-xs text-indigo-100 bg-white/10 backdrop-blur-md p-2.5 rounded-xl border border-white/10">
               <ShieldCheck size={16} className="text-emerald-300 flex-shrink-0" />
-              <span>Zero-Knowledge Edu Email Verification</span>
+              <span>Verified Student Community</span>
             </div>
             <div className="flex items-center gap-2.5 text-xs text-indigo-100 bg-white/10 backdrop-blur-md p-2.5 rounded-xl border border-white/10">
               <Sparkles size={16} className="text-amber-300 flex-shrink-0" />
-              <span>Student Hub ERP Attendance & Timetable Sync</span>
+              <span>Attendance & Timetable Tracker</span>
             </div>
             <div className="flex items-center gap-2.5 text-xs text-indigo-100 bg-white/10 backdrop-blur-md p-2.5 rounded-xl border border-white/10">
               <Sparkles size={16} className="text-pink-300 flex-shrink-0" />
-              <span>100% Anonymous Campus Confessions</span>
+              <span>Anonymous Campus Buzz</span>
             </div>
           </div>
 
           <p className="text-[11px] text-indigo-200">
-            React Lab Project • Atria Institute of Technology
+            Atria Institute of Technology
           </p>
         </div>
 

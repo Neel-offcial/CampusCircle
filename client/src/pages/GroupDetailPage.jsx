@@ -57,13 +57,6 @@ export default function GroupDetailPage() {
   const typingTimeoutRef = useRef(null);
   const chatFileInputRef = useRef(null);
 
-  // Anti-clutter detection
-  const isFillerMessage = (text) => {
-    const clean = text.trim().toLowerCase();
-    const fillers = ['ok', 'okay', 'k', 'thanks', 'thx', 'thank you', 'cool', 'done', 'noted', 'noted sir', 'noted ma\'am', 'got it', 'yes', 'yep', 'great'];
-    return fillers.includes(clean);
-  };
-
   // Assignments State
   const [assignments, setAssignments] = useState([]);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -755,25 +748,6 @@ export default function GroupDetailPage() {
             )}
             <div ref={messagesEndRef} />
           </div>
-
-          {/* Anti-Clutter Guard Warning */}
-          {isFillerMessage(messageInput) && (
-            <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-200 dark:border-amber-900/60 flex items-center justify-between text-xs text-amber-800 dark:text-amber-200 animate-in fade-in">
-              <div className="flex items-center gap-2">
-                <Sparkles size={14} className="text-amber-600 shrink-0" />
-                <span>
-                  <strong>Anti-Clutter Guard:</strong> Consider reacting with emojis (👍, 🙏, ✅) on the message above instead of sending a one-word text to keep the study feed clean!
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMessageInput('')}
-                className="text-[11px] font-bold text-amber-900 dark:text-amber-100 hover:underline px-2 py-0.5"
-              >
-                Clear
-              </button>
-            </div>
-          )}
 
           {/* Attached File Preview Chip */}
           {chatFile && (

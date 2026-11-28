@@ -75,8 +75,8 @@ export default function SettingsPage() {
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {isVerified
-                  ? 'Your student status is verified with zero-knowledge SHA-256 hash. Raw email is deleted.'
-                  : 'Verify with your @atria.edu college email to unlock all features & anonymous confessions.'}
+                  ? 'Your student status is verified with your @atria.edu email.'
+                  : 'Verify with your @atria.edu college email to unlock all features.'}
               </p>
             </div>
           </div>

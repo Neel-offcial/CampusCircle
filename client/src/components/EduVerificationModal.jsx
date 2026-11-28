@@ -66,20 +66,17 @@ export default function EduVerificationModal({ isOpen, onClose }) {
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              One-Time College Verification
+              Student Email Verification
             </h2>
-            <p className="text-xs text-slate-400">Zero-Knowledge Student Authentication</p>
+            <p className="text-xs text-slate-400">Verify with your official college email</p>
           </div>
         </div>
 
-        {/* Privacy Callout */}
-        <div className="p-3.5 mb-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 space-y-1">
-          <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-100">
-            <Lock size={13} className="text-indigo-500" />
-            <span>Privacy Guarantee</span>
-          </div>
-          <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            Your email is used <strong>once</strong> to verify you are a genuine college student, then permanently deleted. Only an irreversible SHA-256 hash is kept to prevent duplicate accounts. Confessions remain 100% anonymous.
+        {/* Privacy Note */}
+        <div className="p-3 mb-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+          <Lock size={14} className="text-indigo-500 shrink-0" />
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Your email is used solely to verify student status. Your identity remains private.
           </p>
         </div>
 

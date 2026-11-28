@@ -53,12 +53,12 @@ export default function ExploreGroupsPage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <Compass size={24} className="text-indigo-600" />
-            Explore Campus Groups
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <Compass size={22} className="text-indigo-600" />
+            Explore Groups
           </h1>
-          <p className="text-xs text-slate-400 font-medium mt-0.5">
-            Discover active classes, lab cohorts, and clubs across your college
+          <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+            Campus classes, cohorts, and student clubs
           </p>
         </div>
         <button

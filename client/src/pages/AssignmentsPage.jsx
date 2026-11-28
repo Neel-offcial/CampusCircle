@@ -93,12 +93,12 @@ export default function AssignmentsPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <FileCheck size={24} className="text-indigo-600" />
-            Central Assignments & Task Tracker
+          <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
+            <FileCheck size={22} className="text-indigo-600" />
+            Assignments
           </h1>
-          <p className="text-xs text-slate-400 font-medium mt-0.5">
-            Aggregated course assignments and lab submissions across all college groups
+          <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
+            Course assignments and lab submissions
           </p>
         </div>
 
