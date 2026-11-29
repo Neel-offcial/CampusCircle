@@ -34,6 +34,9 @@ export const DEFAULT_TIMETABLE = {
   academicYear: "2026-27",
   semester: "V",
   section: "C",
+  roomNo: "LE52",
+  classCoordinator: "Ms. Pratyusha R",
+  effectiveFrom: "31/08/2026",
   breaks: [
     { name: "Morning Tea Break", start: "10:30", end: "10:45", icon: "tea" },
     { name: "Lunch Break", start: "12:45", end: "13:30", icon: "lunch" }
@@ -42,62 +45,69 @@ export const DEFAULT_TIMETABLE = {
     {
       day: "Monday",
       classes: [
-        { start: "08:30", end: "09:30", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U", batch: "ALL", room: "LH-501" },
-        { start: "09:30", end: "10:30", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan", batch: "ALL", room: "LH-501" },
+        { start: "08:30", end: "09:30", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U (PU)", batch: "ALL", room: "LE52" },
+        { start: "09:30", end: "10:30", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan (DK)", batch: "ALL", room: "LE52" },
         { start: "10:30", end: "10:45", isBreak: true, subject: "Tea Break" },
-        { start: "10:45", end: "11:45", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L", batch: "ALL", room: "LH-501" },
-        { start: "11:45", end: "12:45", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M", batch: "ALL", room: "LH-501" },
+        { start: "10:45", end: "12:45", code: "BCNSB502L", subject: "CNS Lab", faculty: "Ms. Shammi L (SL)", batch: "B1", room: "Lab 508", isLab: true },
+        { start: "10:45", end: "12:45", code: "BAICB501L", subject: "AI Lab", faculty: "Prof. Preetha M (PM)", batch: "B2", room: "Lab A1", isLab: true },
+        { start: "10:45", end: "12:45", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan (DK)", batch: "B3", room: "Lab 509", isLab: true },
         { start: "12:45", end: "13:30", isBreak: true, subject: "Lunch Break" },
-        { start: "13:30", end: "14:30", code: "BEFMK506", subject: "Economics & Financial Mgmt", faculty: "Ms. P R Madhushree", batch: "ALL", room: "LH-501" }
+        { start: "13:30", end: "14:30", code: "BEFMK506", subject: "Economics & Financial Mgmt", faculty: "Ms. P R Madhushree (PRM)", batch: "ALL", room: "LE52" },
+        { start: "14:30", end: "15:30", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U (PU)", batch: "ALL", room: "LE52" },
+        { start: "15:30", end: "17:30", code: "TPEC1", subject: "Technical Proficiency Course 1", faculty: "Faculty", batch: "ALL", room: "LE52" }
       ]
     },
     {
       day: "Tuesday",
       classes: [
-        { start: "08:30", end: "10:30", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R", batch: "B3", room: "Lab 326", isLab: true },
-        { start: "08:30", end: "10:30", code: "BCNSB502L", subject: "CNS Lab", faculty: "Ms. Shammi L", batch: "B1", room: "Lab 508", isLab: true },
-        { start: "08:30", end: "10:30", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan", batch: "B2", room: "Lab 509", isLab: true },
+        { start: "08:30", end: "10:30", code: "BCNSB502L", subject: "CNS Lab", faculty: "Ms. Shammi L (SL)", batch: "B2", room: "Lab 508", isLab: true },
+        { start: "08:30", end: "10:30", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R (PR)", batch: "B3", room: "Lab 326", isLab: true },
+        { start: "08:30", end: "10:30", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan (DK)", batch: "B1", room: "Lab 314", isLab: true },
         { start: "10:30", end: "10:45", isBreak: true, subject: "Tea Break" },
-        { start: "10:45", end: "11:45", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan", batch: "ALL", room: "LH-501" },
-        { start: "11:45", end: "12:45", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M", batch: "ALL", room: "LH-501" },
+        { start: "10:45", end: "11:45", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan (DK)", batch: "ALL", room: "LE52" },
+        { start: "11:45", end: "12:45", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M (PM)", batch: "ALL", room: "LE52" },
         { start: "12:45", end: "13:30", isBreak: true, subject: "Lunch Break" },
-        { start: "13:30", end: "14:30", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L", batch: "ALL", room: "LH-501" }
+        { start: "13:30", end: "14:30", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L (SL)", batch: "ALL", room: "LE52" },
+        { start: "14:30", end: "16:30", code: "NCMC", subject: "Non-Credit Mandatory Course", faculty: "Coordinator", batch: "ALL", room: "LE52" }
       ]
     },
     {
       day: "Wednesday",
       classes: [
-        { start: "08:30", end: "09:30", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U", batch: "ALL", room: "LH-501" },
-        { start: "09:30", end: "10:30", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan", batch: "ALL", room: "LH-501" },
+        { start: "08:30", end: "09:30", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U (PU)", batch: "ALL", room: "LE52" },
+        { start: "09:30", end: "10:30", code: "BIDAB503", subject: "Intelligent Data Analytics", faculty: "Dr. Devi Kannan (DK)", batch: "ALL", room: "LE52" },
         { start: "10:30", end: "10:45", isBreak: true, subject: "Tea Break" },
-        { start: "10:45", end: "12:45", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R", batch: "B2", room: "Lab 326", isLab: true },
-        { start: "10:45", end: "12:45", code: "BAICB501L", subject: "AI Lab", faculty: "Prof. Preetha M", batch: "B3", room: "Lab 508", isLab: true },
-        { start: "10:45", end: "12:45", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan", batch: "B1", room: "Lab 509", isLab: true },
+        { start: "10:45", end: "12:45", code: "BCNSB502L", subject: "CNS Lab", faculty: "Ms. Shammi L (SL)", batch: "B3", room: "Lab 508", isLab: true },
+        { start: "10:45", end: "12:45", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R (PR)", batch: "B2", room: "Lab 326", isLab: true },
+        { start: "10:45", end: "12:45", code: "BAICB501L", subject: "AI Lab", faculty: "Ms. Chandana B (CB)", batch: "B1", room: "Lab 509", isLab: true },
         { start: "12:45", end: "13:30", isBreak: true, subject: "Lunch Break" },
-        { start: "13:30", end: "14:30", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M", batch: "ALL", room: "LH-501" }
+        { start: "13:30", end: "14:30", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M (PM)", batch: "ALL", room: "LE52" },
+        { start: "14:30", end: "16:30", code: "SKILL", subject: "Skill Enhancement", faculty: "Coordinator", batch: "ALL", room: "LE52" }
       ]
     },
     {
       day: "Thursday",
       classes: [
-        { start: "08:30", end: "10:30", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R", batch: "B1", room: "Lab 326", isLab: true },
-        { start: "08:30", end: "10:30", code: "BCNSB502L", subject: "CNS Lab", faculty: "Ms. Shammi L", batch: "B2", room: "Lab 508", isLab: true },
-        { start: "08:30", end: "10:30", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan", batch: "B3", room: "Lab 509", isLab: true },
+        { start: "08:30", end: "10:30", code: "BAICB501L", subject: "AI Lab", faculty: "Ms. Chandana B (CB)", batch: "B3", room: "Lab A1", isLab: true },
+        { start: "08:30", end: "10:30", code: "BRALB507", subject: "React & Node JS Lab", faculty: "Prof. Pratyusha R (PR)", batch: "B1", room: "Lab 326", isLab: true },
+        { start: "08:30", end: "10:30", code: "BIDAB503L", subject: "IDA Lab", faculty: "Dr. Devi Kannan (DK)", batch: "B2", room: "Lab 509", isLab: true },
         { start: "10:30", end: "10:45", isBreak: true, subject: "Tea Break" },
-        { start: "10:45", end: "11:45", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M", batch: "ALL", room: "LH-501" },
-        { start: "11:45", end: "12:45", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L", batch: "ALL", room: "LH-501" },
+        { start: "10:45", end: "11:45", code: "BAICB501", subject: "AI & Applications", faculty: "Prof. Preetha M (PM)", batch: "ALL", room: "LE52" },
+        { start: "11:45", end: "12:45", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L (SL)", batch: "ALL", room: "LE52" },
         { start: "12:45", end: "13:30", isBreak: true, subject: "Lunch Break" },
-        { start: "13:30", end: "17:30", code: "BASDPK588", subject: "Sustainability Project - 3", faculty: "Department Mentors", batch: "ALL", room: "Lab Center", type: "project" }
+        { start: "13:30", end: "17:30", code: "BASDPK588", subject: "Sustainability Development Project - 3", faculty: "Department Mentors", batch: "ALL", room: "Lab Center", type: "project" }
       ]
     },
     {
       day: "Friday",
       classes: [
-        { start: "08:30", end: "09:30", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L", batch: "ALL", room: "LH-501" },
-        { start: "09:30", end: "10:30", code: "BEFMK506", subject: "Economics & Financial Mgmt", faculty: "Ms. P R Madhushree", batch: "ALL", room: "LH-501" },
+        { start: "08:30", end: "09:30", code: "BCNSB502", subject: "Computer Networks & Security", faculty: "Ms. Shammi L (SL)", batch: "ALL", room: "LE52" },
+        { start: "09:30", end: "10:30", code: "BEFMK506", subject: "Economics & Financial Mgmt", faculty: "Ms. P R Madhushree (PRM)", batch: "ALL", room: "LE52" },
         { start: "10:30", end: "10:45", isBreak: true, subject: "Tea Break" },
-        { start: "10:45", end: "11:45", code: "BRMIK504", subject: "Research Methodology & IPR", faculty: "Ms. Tanzem M", batch: "ALL", room: "LH-501" },
-        { start: "11:45", end: "12:45", code: "BSTQAB515A", subject: "Software Testing & QA", faculty: "Prof. Pallavi U", batch: "ALL", room: "LH-501" }
+        { start: "10:45", end: "11:45", code: "BRMIK504", subject: "Research Methodology & IPR", faculty: "Ms. Tanzeem M (TM)", batch: "ALL", room: "LE52" },
+        { start: "11:45", end: "12:45", code: "LIBRARY", subject: "Library Session", faculty: "Librarian", batch: "ALL", room: "Library" },
+        { start: "12:45", end: "13:30", isBreak: true, subject: "Lunch Break" },
+        { start: "13:30", end: "15:30", code: "MENTOR", subject: "Mentor - Mentee Session", faculty: "Faculty Mentors", batch: "ALL", room: "LE52" }
       ]
     }
   ]

@@ -27,4 +27,7 @@ Thumbs.db
 # Uploaded user test files (keep sample assets)
 server/uploads/*
 !server/uploads/sample-*
+!server/uploads/atria-*
+!server/uploads/cse-sem5-class-timetable-2026-27.pdf
+!server/uploads/vtu-academic-calendar-2026-27.pdf
 !server/uploads/.gitkeep
