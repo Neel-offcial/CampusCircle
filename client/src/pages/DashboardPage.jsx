@@ -25,10 +25,7 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [isIaExpanded, setIsIaExpanded] = useState(false);
-  const [showCalendarPreview, setShowCalendarPreview] = useState(false);
   const [myGroups, setMyGroups] = useState([]);
-  const [pinnedCalendar, setPinnedCalendar] = useState(null);
-  const [pinnedIaSchedule, setPinnedIaSchedule] = useState(null);
   const [loadingGroups, setLoadingGroups] = useState(true);
 
   const userBatch = user?.batch || 'B1';
@@ -105,32 +102,12 @@ export default function DashboardPage() {
 
   const activeLabIa = labIaByBatch[userBatch] || labIaByBatch.B1;
 
-  // Key Academic Calendar Milestones (Odd Sem 2026-27)
-  const calendarMilestones = [
-    { date: 'Aug 31, 2026', label: 'Commencement of Classes', status: 'past' },
-    { date: 'Oct 22 - 24, 2026', label: 'Continuous Internal Evaluation - 1 (CIE-I)', status: 'past' },
-    { date: 'Dec 4 - 8, 2026', label: 'Continuous Internal Evaluation - 2 (CIE-II)', status: 'current' },
-    { date: 'Dec 21 - 31, 2026', label: 'Practical CIE & IPCC Lab Examinations', status: 'upcoming' },
-    { date: 'Dec 30, 2026', label: 'Last Working Day of Semester', status: 'upcoming' }
-  ];
-
   useEffect(() => {
     // 1. Fetch user enrolled groups
     api.get('/groups/my-groups')
       .then((res) => setMyGroups(res.data.groups || []))
       .catch(() => {})
       .finally(() => setLoadingGroups(false));
-
-    // 2. Fetch pinned academic documents
-    Promise.all([
-      api.get('/admin/academic-documents?type=calendar').catch(() => ({ data: { documents: [] } })),
-      api.get('/admin/academic-documents?type=ia_schedule').catch(() => ({ data: { documents: [] } }))
-    ]).then(([calRes, iaRes]) => {
-      const calDocs = calRes.data?.documents || [];
-      const iaDocs = iaRes.data?.documents || [];
-      if (calDocs.length > 0) setPinnedCalendar(calDocs[0]);
-      if (iaDocs.length > 0) setPinnedIaSchedule(iaDocs[0]);
-    });
   }, []);
 
   return (
@@ -346,79 +323,7 @@ export default function DashboardPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 3. INLINE ACADEMIC CALENDAR (DIRECT DISPLAY, NO DOWNLOADS)     */}
-      {/* ============================================================== */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3.5">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Calendar size={18} className="text-amber-500" />
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Odd Semester Academic Calendar (2026-27)
-              </h2>
-              <p className="text-[10px] text-slate-400">Official Atria Academic Activity Timeline</p>
-            </div>
-          </div>
-
-          {pinnedCalendar && (
-            <button
-              type="button"
-              onClick={() => setShowCalendarPreview((prev) => !prev)}
-              className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-xs font-bold hover:bg-amber-100 transition-colors"
-            >
-              {showCalendarPreview ? 'Hide Official PDF' : 'View Official PDF'}
-            </button>
-          )}
-        </div>
-
-        {/* Inline Milestones Timeline */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-1">
-          {calendarMilestones.map((m, idx) => (
-            <div
-              key={idx}
-              className={`p-3 rounded-2xl border text-xs flex flex-col justify-between ${
-                m.status === 'current'
-                  ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800'
-                  : m.status === 'past'
-                  ? 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/60 opacity-80'
-                  : 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200/70 dark:border-indigo-800/50'
-              }`}
-            >
-              <div>
-                <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-full inline-block mb-1.5 ${
-                  m.status === 'current'
-                    ? 'bg-rose-600 text-white'
-                    : m.status === 'past'
-                    ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
-                    : 'bg-indigo-600 text-white'
-                }`}>
-                  {m.status === 'current' ? 'Ongoing Now' : m.status === 'past' ? 'Completed' : 'Upcoming'}
-                </span>
-                <p className="font-black text-slate-900 dark:text-white text-xs">{m.date}</p>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-2 font-medium leading-snug">
-                {m.label}
-              </p>
-            </div>
-          ))}
-        </div>
-
-        {/* Embedded In-Page Document Preview */}
-        {showCalendarPreview && pinnedCalendar && (
-          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 animate-in fade-in">
-            <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 h-96 w-full bg-slate-100 dark:bg-slate-800">
-              <iframe
-                src={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || ''}/uploads/${pinnedCalendar.filename}#toolbar=0`}
-                title="Academic Calendar Circular"
-                className="w-full h-full"
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ============================================================== */}
-      {/* 4. MINIMALIST MARKETPLACE BANNER (REDIRECTS TO /marketplace)   */}
+      {/* 3. MINIMALIST MARKETPLACE BANNER (REDIRECTS TO /marketplace)   */}
       {/* ============================================================== */}
       <Link
         to="/marketplace"
