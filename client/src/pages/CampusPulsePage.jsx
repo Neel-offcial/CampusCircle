@@ -1,45 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Flame,
-  Sparkles,
-  Zap,
-  Calendar,
-  Clock,
-  MapPin,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  MessageSquare,
-  Plus,
-  BarChart2,
-  Share2,
-  Bookmark,
-  CheckCircle2,
-  X,
-  Camera,
-  Search,
-  Filter,
-  Send,
-  Coffee,
-  Bell,
   Heart,
-  TrendingUp,
+  MessageCircle,
+  Send,
+  Bookmark,
+  Share2,
+  Camera,
+  BarChart2,
+  MoreHorizontal,
+  Plus,
   ShieldCheck,
-  Award,
-  Layers,
-  Compass,
-  Smile,
+  MapPin,
   Play,
   Pause,
-  ArrowRight
+  X,
+  ChevronLeft,
+  ChevronRight,
+  TrendingUp,
+  Sparkles,
+  Smile
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const PERSONA_PRESETS = [
-  'Crimson Owl', 'Onyx 17', 'Nova 42', 'Byte Runner', 'Ghost Coder',
-  'Cyber Phoenix', 'Phantom 09', 'Neon Lynx', 'Solaris 88', 'Aura 99'
+  'crimson_owl', 'onyx_17', 'nova_42', 'byte_runner', 'ghost_coder',
+  'cyber_phoenix', 'phantom_09', 'neon_lynx', 'solaris_88', 'aura_99'
 ];
 
 export default function CampusPulsePage() {
@@ -47,27 +34,13 @@ export default function CampusPulsePage() {
 
   // State
   const [pulses, setPulses] = useState([]);
-  const [events, setEvents] = useState([]);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [savedPostIds, setSavedPostIds] = useState(new Set());
 
-  // Layout & Navigation State
-  const [currentEventIdx, setCurrentEventIdx] = useState(0);
-  const [isEventHovered, setIsEventHovered] = useState(false);
-  const [selectedEventModal, setSelectedEventModal] = useState(null);
-
-  // Auto-slide events every 4 seconds unless hovered
-  useEffect(() => {
-    if (events.length <= 1 || isEventHovered) return;
-    const timer = setInterval(() => {
-      setCurrentEventIdx((prev) => (prev + 1) % events.length);
-    }, 4000);
-    return () => clearInterval(timer);
-  }, [events.length, isEventHovered]);
-
-  // Instagram / Facebook Story Viewer State (Campus Pulse = 24h Stories)
-  const [activeStoryIdx, setActiveStoryIdx] = useState(null); // null or index of active pulse
-  const [storyProgress, setStoryProgress] = useState(0); // 0 to 100
+  // Instagram Story Viewer State
+  const [activeStoryIdx, setActiveStoryIdx] = useState(null);
+  const [storyProgress, setStoryProgress] = useState(0);
   const [isStoryPaused, setIsStoryPaused] = useState(false);
   const [storyReplyText, setStoryReplyText] = useState('');
 
@@ -79,7 +52,7 @@ export default function CampusPulsePage() {
   const [createPostOpen, setCreatePostOpen] = useState(false);
   const [createPulseOpen, setCreatePulseOpen] = useState(false);
   const [activeCommentPostId, setActiveCommentPostId] = useState(null);
-  const [commentInput, setCommentInput] = useState('');
+  const [commentInputs, setCommentInputs] = useState({});
 
   // Post Creator State
   const [postTitle, setPostTitle] = useState('');
@@ -103,16 +76,14 @@ export default function CampusPulsePage() {
 
   const postImageInputRef = useRef(null);
 
-  // Load all Campus Pulse data
+  // Load Feed Data
   const loadPulseData = async () => {
     try {
-      const [pulsesRes, eventsRes, postsRes] = await Promise.all([
+      const [pulsesRes, postsRes] = await Promise.all([
         api.get('/feed/pulses'),
-        api.get('/feed/events'),
         api.get(`/feed/posts?category=${selectedCategory}&sort=${sortBy}`)
       ]);
       setPulses(pulsesRes.data.pulses || []);
-      setEvents(eventsRes.data.events || []);
       setPosts(postsRes.data.posts || []);
     } catch (err) {
       console.error('[CampusPulse] Load error:', err);
@@ -125,22 +96,20 @@ export default function CampusPulsePage() {
     loadPulseData();
   }, [selectedCategory, sortBy]);
 
-  // Instagram Story Auto-Advancer (Campus Pulse Stories)
+  // Instagram Story Auto-Advancer
   useEffect(() => {
     if (activeStoryIdx === null || isStoryPaused || pulses.length === 0) return;
 
-    const interval = 50; // update every 50ms
+    const interval = 50;
     const step = (50 / 5000) * 100; // 5 seconds per story
 
     const timer = setInterval(() => {
       setStoryProgress((prev) => {
         if (prev >= 100) {
-          // Advance to next story
           if (activeStoryIdx < pulses.length - 1) {
             setActiveStoryIdx((curr) => curr + 1);
             return 0;
           } else {
-            // Close viewer at end of stories
             setActiveStoryIdx(null);
             return 0;
           }
@@ -152,7 +121,6 @@ export default function CampusPulsePage() {
     return () => clearInterval(timer);
   }, [activeStoryIdx, isStoryPaused, pulses.length]);
 
-  // Open Story Viewer at Index
   const openStoryAt = (idx) => {
     setActiveStoryIdx(idx);
     setStoryProgress(0);
@@ -175,53 +143,21 @@ export default function CampusPulsePage() {
     }
   };
 
-  // Generate random catchy persona
   const generateRandomPersona = () => {
     const base = PERSONA_PRESETS[Math.floor(Math.random() * PERSONA_PRESETS.length)];
     const num = Math.floor(100 + Math.random() * 900);
-    return `${base} #${num}`;
+    return `${base}_${num}`;
   };
 
-  // RSVP to an Event
-  const handleRsvp = async (eventId, status) => {
+  // Toggle Like (Instagram Heart)
+  const handleToggleLike = async (post) => {
+    const isLiked = post.userVote === 1;
+    const direction = isLiked ? 'none' : 'up';
     try {
-      const res = await api.post(`/feed/events/${eventId}/rsvp`, { status });
-      setEvents((prev) =>
-        prev.map((evt) =>
-          evt._id === eventId
-            ? {
-                ...evt,
-                userRsvp: res.data.userRsvp,
-                goingCount: res.data.goingCount,
-                interestedCount: res.data.interestedCount
-              }
-            : evt
-        )
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // React to a 24h Pulse (Story)
-  const handleReactPulse = async (pulseId, emoji) => {
-    try {
-      const res = await api.post(`/feed/pulses/${pulseId}/react`, { emoji });
-      setPulses((prev) =>
-        prev.map((p) => (p._id === pulseId ? { ...p, reactions: res.data.reactions } : p))
-      );
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  // Upvote / Downvote Feed Post
-  const handleVotePost = async (postId, direction) => {
-    try {
-      const res = await api.post(`/feed/posts/${postId}/vote`, { direction });
+      const res = await api.post(`/feed/posts/${post._id}/vote`, { direction });
       setPosts((prev) =>
         prev.map((p) =>
-          p._id === postId
+          p._id === post._id
             ? {
                 ...p,
                 score: res.data.score,
@@ -231,6 +167,31 @@ export default function CampusPulsePage() {
               }
             : p
         )
+      );
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  // Toggle Save Post (Bookmark)
+  const toggleSavePost = (postId) => {
+    setSavedPostIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(postId)) {
+        next.delete(postId);
+      } else {
+        next.add(postId);
+      }
+      return next;
+    });
+  };
+
+  // React to a Story
+  const handleReactPulse = async (pulseId, emoji) => {
+    try {
+      const res = await api.post(`/feed/pulses/${pulseId}/react`, { emoji });
+      setPulses((prev) =>
+        prev.map((p) => (p._id === pulseId ? { ...p, reactions: res.data.reactions } : p))
       );
     } catch (err) {
       console.error(err);
@@ -251,20 +212,25 @@ export default function CampusPulsePage() {
 
   // Add Comment to Post
   const handleAddComment = async (postId) => {
-    if (!commentInput.trim()) return;
+    const text = (commentInputs[postId] || '').trim();
+    if (!text) return;
     try {
       const res = await api.post(`/feed/posts/${postId}/comment`, {
-        text: commentInput.trim(),
+        text,
         alias: postAlias || generateRandomPersona()
       });
       setPosts((prev) =>
         prev.map((p) =>
           p._id === postId
-            ? { ...p, comments: [...(p.comments || []), res.data.comment], commentCount: res.data.commentCount }
+            ? {
+                ...p,
+                comments: [...(p.comments || []), res.data.comment],
+                commentCount: res.data.commentCount
+              }
             : p
         )
       );
-      setCommentInput('');
+      setCommentInputs((prev) => ({ ...prev, [postId]: '' }));
     } catch (err) {
       console.error(err);
     }
@@ -345,673 +311,484 @@ export default function CampusPulsePage() {
     }
   };
 
-  const activeEvent = events.length > 0 ? events[currentEventIdx % events.length] : null;
   const currentStoryPulse = activeStoryIdx !== null && pulses[activeStoryIdx] ? pulses[activeStoryIdx] : null;
 
+  // Format relative time like Instagram
+  const formatTimeAgo = (dateStr) => {
+    if (!dateStr) return '';
+    const diff = (Date.now() - new Date(dateStr).getTime()) / 1000;
+    if (diff < 60) return 'JUST NOW';
+    if (diff < 3600) return `${Math.floor(diff / 60)}M AGO`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}H AGO`;
+    return `${Math.floor(diff / 86400)}D AGO`;
+  };
+
   return (
-    <div className="max-w-7xl mx-auto pb-16 space-y-4">
-      {/* 1. SIMPLE & CLEAN MINIMALIST HEADER */}
-      <div className="flex items-center justify-between py-2.5 px-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-2">
-          <span className="text-base">🔒</span>
-          <h1 className="text-xs md:text-sm font-black text-slate-900 dark:text-white tracking-tight">
-            What happens on Atria, stays on Atria.
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200/60 dark:border-rose-800/60">
-            Masked from Faculty
-          </span>
+    <div className="max-w-2xl mx-auto pb-16 space-y-4">
+      {/* ============================================================== */}
+      {/* 1. INSTAGRAM STORIES TRAY (TOP HORIZONTAL RAIL)                 */}
+      {/* ============================================================== */}
+      <div className="p-3.5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar py-1">
+          {/* Add Your Story Bubble */}
           <button
-            onClick={() => setCreatePostOpen(true)}
-            className="px-3 py-1 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-sm flex items-center gap-1"
+            type="button"
+            onClick={() => setCreatePulseOpen(true)}
+            className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
           >
-            <Plus size={13} />
-            <span>Drop Buzz</span>
+            <div className="relative w-15 h-15 rounded-full p-[2px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
+              <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-sm">
+                {user?.username?.charAt(0).toUpperCase() || 'U'}
+              </div>
+              <div className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shadow-xs border-2 border-white dark:border-slate-900">
+                +
+              </div>
+            </div>
+            <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[64px]">
+              Your Story
+            </span>
+          </button>
+
+          {/* Active 24h Campus Stories */}
+          {pulses.map((pulse, idx) => (
+            <button
+              key={pulse._id}
+              type="button"
+              onClick={() => openStoryAt(idx)}
+              className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
+            >
+              <div className="w-15 h-15 rounded-full p-[2.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform">
+                <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[2px]">
+                  <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-100 uppercase">
+                    {pulse.creatorAlias?.slice(0, 2) || 'ST'}
+                  </div>
+                </div>
+              </div>
+              <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[68px]">
+                {pulse.creatorAlias?.split('_')[0] || pulse.creatorAlias}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 2. MINIMALIST INSTAGRAM-STYLE POST COMPOSER                    */}
+      {/* ============================================================== */}
+      <div className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
+            {user?.username?.charAt(0).toUpperCase() || 'U'}
+          </div>
+          <button
+            type="button"
+            onClick={() => setCreatePostOpen(true)}
+            className="flex-1 text-left px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 text-xs text-slate-500 dark:text-slate-400 font-medium transition-colors"
+          >
+            What's happening on campus? Share a photo or thought...
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-4">
+            <button
+              type="button"
+              onClick={() => {
+                setCreatePostOpen(true);
+                setTimeout(() => postImageInputRef.current?.click(), 100);
+              }}
+              className="flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold transition-colors"
+            >
+              <Camera size={16} className="text-rose-500" />
+              <span>Photo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowPollCreator(true);
+                setCreatePostOpen(true);
+              }}
+              className="flex items-center gap-1.5 hover:text-indigo-600 dark:hover:text-indigo-400 font-semibold transition-colors"
+            >
+              <BarChart2 size={16} className="text-indigo-500" />
+              <span>Poll</span>
+            </button>
+          </div>
+
+          <div className="text-[11px] text-slate-400 font-medium">
+            Student Verified • Masked Identity
+          </div>
+        </div>
+      </div>
+
+      {/* ============================================================== */}
+      {/* 3. CATEGORY FILTER TABS & SORT                                 */}
+      {/* ============================================================== */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+          {[
+            { id: 'all', label: 'All' },
+            { id: 'Campus Buzz', label: 'Campus Buzz' },
+            { id: 'Tech & Hackathons', label: 'Tech & Fests' },
+            { id: 'Academic SOS', label: 'Academic SOS' },
+            { id: 'Lost & Found', label: 'Lost & Found' }
+          ].map((cat) => (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => setSelectedCategory(cat.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
+                selectedCategory === cat.id
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200/80 dark:border-slate-800 hover:bg-slate-50'
+              }`}
+            >
+              {cat.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSortBy('recent')}
+            className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors ${
+              sortBy === 'recent'
+                ? 'text-slate-900 dark:text-white font-bold'
+                : 'text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            Recent
+          </button>
+          <span className="text-slate-300 dark:text-slate-700">·</span>
+          <button
+            type="button"
+            onClick={() => setSortBy('top')}
+            className={`px-2 py-1 text-xs font-semibold rounded-lg transition-colors ${
+              sortBy === 'top'
+                ? 'text-slate-900 dark:text-white font-bold'
+                : 'text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            Top
           </button>
         </div>
       </div>
 
-      {/* 2. COMPACT AUTO-SLIDING HAPPENING ON CAMPUS (MOVED TO TOP) */}
-      {activeEvent && (
-        <div
-          onMouseEnter={() => setIsEventHovered(true)}
-          onMouseLeave={() => setIsEventHovered(false)}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-rose-500/10 dark:bg-rose-500/20 text-rose-500 flex items-center justify-center">
-                <Calendar size={16} />
-              </div>
-              <div>
-                <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                  Happening on Campus
-                </h2>
-                <p className="text-[10px] text-slate-400 font-medium">Fests, Tech & Contests • Tap Card for Full Details</p>
-              </div>
-            </div>
-
-            {events.length > 1 && (
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setCurrentEventIdx((prev) => (prev > 0 ? prev - 1 : events.length - 1))}
-                  className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
-                  title="Previous event"
-                >
-                  <ChevronLeft size={14} />
-                </button>
-                <span className="text-[10px] font-mono font-bold text-slate-400 px-1">
-                  {(currentEventIdx % events.length) + 1}/{events.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentEventIdx((prev) => (prev + 1) % events.length)}
-                  className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
-                  title="Next event"
-                >
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Compact Clickable Event Card */}
-          <div
-            onClick={() => setSelectedEventModal(activeEvent)}
-            className="cursor-pointer rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shadow-xs hover:border-rose-300 dark:hover:border-rose-800 transition-all group"
+      {/* ============================================================== */}
+      {/* 4. INSTAGRAM FEED STREAM                                       */}
+      {/* ============================================================== */}
+      {loading ? (
+        <div className="text-center py-16 text-xs text-slate-400">Loading feed...</div>
+      ) : posts.length === 0 ? (
+        <div className="text-center py-14 px-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-400 space-y-2">
+          <p className="font-bold text-slate-700 dark:text-slate-300 text-sm">No posts yet in this category</p>
+          <p className="max-w-sm mx-auto">Be the first to share an update, question, or fest photo with fellow students.</p>
+          <button
+            type="button"
+            onClick={() => setCreatePostOpen(true)}
+            className="mt-2 px-4 py-2 rounded-xl bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold text-xs"
           >
-            {/* Banner Thumbnail (Compact Height) */}
-            <div className="relative h-28 sm:h-36 w-full overflow-hidden bg-slate-900">
-              <img
-                src={activeEvent.imageUrl}
-                alt={activeEvent.title}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-black/30 to-black/20" />
-
-              <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white shadow-xs">
-                  {activeEvent.category}
-                </span>
-                {activeEvent.urgency && (
-                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-400 text-slate-950">
-                    {activeEvent.urgency}
-                  </span>
-                )}
-              </div>
-
-              <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-white">
-                <span className="text-[11px] font-mono font-bold text-amber-300">
-                  {activeEvent.date}
-                </span>
-                <span className="text-[10px] text-white/80 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
-                  Tap for Details &rarr;
-                </span>
-              </div>
-            </div>
-
-            {/* Compact Details & RSVP */}
-            <div className="p-3 sm:p-3.5 space-y-2">
-              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-1 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">
-                {activeEvent.title}
-              </h3>
-              <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-1 leading-relaxed">
-                {activeEvent.description}
-              </p>
-
-              <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
-                <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate max-w-[50%]">
-                  <MapPin size={11} className="text-rose-500 shrink-0" />
-                  <span className="truncate">{activeEvent.venue}</span>
-                </div>
-
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
-                    👥 {activeEvent.goingCount || 0} going
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRsvp(activeEvent._id, 'interested')}
-                    className={`px-2 py-1 rounded-xl text-[10px] font-semibold transition-colors ${
-                      activeEvent.userRsvp === 'interested'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    {activeEvent.userRsvp === 'interested' ? '★ Interested' : '☆ Interested'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRsvp(activeEvent._id, 'going')}
-                    className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all shadow-sm ${
-                      activeEvent.userRsvp === 'going'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-rose-500 hover:bg-rose-600 text-white'
-                    }`}
-                  >
-                    {activeEvent.userRsvp === 'going' ? '✓ Going' : '+ Going'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Sliding Indicator Dots */}
-          <div className="flex items-center justify-center gap-1.5 pt-0.5">
-            {events.map((evt, idx) => (
-              <button
-                key={evt._id}
-                type="button"
-                onClick={() => setCurrentEventIdx(idx)}
-                className={`h-1.5 rounded-full transition-all ${
-                  idx === (currentEventIdx % events.length)
-                    ? 'w-6 bg-rose-500'
-                    : 'w-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300'
-                }`}
-                title={evt.title}
-              />
-            ))}
-          </div>
+            Create First Post
+          </button>
         </div>
-      )}
+      ) : (
+        <div className="space-y-4">
+          {posts.map((post) => {
+            const isLiked = post.userVote === 1;
+            const likeCount = Math.max(0, post.upvotes ?? post.score ?? 0);
+            const isSaved = savedPostIds.has(post._id);
+            const isCommentsExpanded = activeCommentPostId === post._id;
+            const pollTotal = post.poll?.totalVotes || 0;
 
-      {/* 3. STUDENT NEWSFEED STREAM */}
-      <div className="space-y-4">
-          {/* ANONYMOUS CHAT ENTRY PILL */}
-          <Link
-            to="/confessions"
-            className="p-3 md:p-3.5 rounded-2xl bg-gradient-to-r from-purple-950/80 via-indigo-950/70 to-slate-900 border border-purple-500/40 shadow-xs flex items-center justify-between group hover:border-purple-400 transition-all cursor-pointer"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-purple-600/30 border border-purple-400/40 flex items-center justify-center text-lg shadow-inner group-hover:scale-105 transition-transform shrink-0">
-                🎭
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <h3 className="text-xs font-black text-white group-hover:text-purple-200">
-                    Anonymous Campus Whisper & Chat
-                  </h3>
-                  <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-500/20 text-rose-300 border border-rose-500/40 flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span> Live Room
-                  </span>
-                </div>
-                <p className="text-[10px] text-slate-300 mt-0.5">
-                  Zero logs • Untracked student room • Tap to enter
-                </p>
-              </div>
-            </div>
-            <div className="w-7 h-7 rounded-full bg-purple-500/20 border border-purple-500/30 flex items-center justify-center text-purple-300 text-xs font-bold group-hover:bg-purple-600 group-hover:text-white transition-colors shrink-0">
-              &rarr;
-            </div>
-          </Link>
-
-          {/* A. QUICK BUZZ COMPOSER CARD (ATRIA MASKED TRIGGER) */}
-          <div className="p-4 md:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-purple-600 to-rose-500 text-white font-black text-sm flex items-center justify-center shadow-md shadow-purple-500/20 shrink-0">
-                ⚡
-              </div>
-              <button
-                onClick={() => setCreatePostOpen(true)}
-                className="flex-1 text-left px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/80 dark:border-slate-700/60 text-xs text-slate-400 font-medium transition-all"
+            return (
+              <article
+                key={post._id}
+                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs"
               >
-                What's buzzing on campus? Spills, notes, fest questions...
-              </button>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setCreatePostOpen(true);
-                    setTimeout(() => postImageInputRef.current?.click(), 100);
-                  }}
-                  className="px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center gap-1.5 transition-colors text-xs"
-                >
-                  <Camera size={14} className="text-rose-500" />
-                  <span>Attach Media</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    setShowPollCreator(true);
-                    setCreatePostOpen(true);
-                  }}
-                  className="px-3 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 font-semibold flex items-center gap-1.5 transition-colors text-xs"
-                >
-                  <BarChart2 size={14} className="text-indigo-500" />
-                  <span>Live Poll</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                <ShieldCheck size={14} />
-                <span>Masked & Verified</span>
-              </div>
-            </div>
-          </div>
-
-          {/* B. NEWSFEED FILTER PILLS & SORT SWITCHER */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar">
-              {[
-                { id: 'all', label: 'All Buzz' },
-                { id: 'Campus Buzz', label: 'Campus Buzz' },
-                { id: 'Tech & Hackathons', label: 'Tech & Fests' },
-                { id: 'Academic SOS', label: 'Academic SOS' },
-                { id: 'Lost & Found', label: 'Lost & Found' }
-              ].map((cat) => (
-                <button
-                  key={cat.id}
-                  onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                    selectedCategory === cat.id
-                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm font-bold'
-                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  {cat.label}
-                </button>
-              ))}
-            </div>
-
-            {/* Sort Switcher */}
-            <div className="flex items-center gap-1 self-end sm:self-auto shrink-0">
-              <button
-                onClick={() => setSortBy('recent')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                  sortBy === 'recent'
-                    ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-bold'
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-              >
-                Recent
-              </button>
-              <button
-                onClick={() => setSortBy('top')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors ${
-                  sortBy === 'top'
-                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 font-bold'
-                    : 'text-slate-400 hover:text-slate-600'
-                }`}
-              >
-                <TrendingUp size={12} />
-                <span>Top Voted</span>
-              </button>
-            </div>
-          </div>
-
-          {/* C. POSTS FEED STREAM */}
-          {loading ? (
-            <div className="text-center py-16 text-xs text-slate-400">Loading campus pulse feed...</div>
-          ) : posts.length === 0 ? (
-            <div className="text-center py-16 px-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-400 space-y-2">
-              <p className="font-bold text-slate-700 dark:text-slate-300 text-sm">No buzz in this category yet</p>
-              <p className="max-w-md mx-auto">Be the first Atria student to post! Your identity stays safely masked under a random persona.</p>
-              <button
-                onClick={() => setCreatePostOpen(true)}
-                className="mt-3 px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs"
-              >
-                Drop First Buzz
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {posts.map((post) => {
-                const pollTotal = post.poll?.totalVotes || 0;
-                const isCommentOpen = activeCommentPostId === post._id;
-
-                return (
-                  <article
-                    key={post._id}
-                    className="p-4 md:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3 transition-all hover:border-slate-300 dark:hover:border-slate-700"
-                  >
-                    {/* Post Content Body (100% Full Width) */}
-                    <div className="space-y-3 min-w-0">
-                      {/* Persona Header */}
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-2.5">
-                          {/* Circular Monogram Persona Avatar */}
-                          <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-purple-600 to-rose-500 text-white font-black text-xs flex items-center justify-center shadow-sm">
-                            {post.creatorAlias?.slice(0, 2).toUpperCase() || 'AN'}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                {post.creatorAlias}
-                              </span>
-                              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.2 rounded-full font-semibold flex items-center gap-0.5">
-                                <ShieldCheck size={10} /> Atria Verified
-                              </span>
-                            </div>
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              {post.department || 'CSE Sem V'} • {new Date(post.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          </div>
+                {/* 1. Instagram Post Header */}
+                <div className="p-3.5 sm:p-4 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    {/* Monogram / Avatar with Instagram ring */}
+                    <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500 shrink-0">
+                      <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[1.5px]">
+                        <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
+                          {post.creatorAlias?.slice(0, 2) || 'AN'}
                         </div>
+                      </div>
+                    </div>
 
-                        <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/50 px-2.5 py-0.5 rounded-full border border-purple-200 dark:border-purple-800">
-                          {post.category}
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white">
+                          @{post.creatorAlias}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-medium">· {formatTimeAgo(post.createdAt)}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
+                        {post.department || 'Atria Student'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
+                      {post.category}
+                    </span>
+                    <button
+                      type="button"
+                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+                      title="Post options"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 2. Media / Image (Full Edge-to-Edge like Instagram) */}
+                {post.imageUrl && (
+                  <div className="w-full bg-slate-950 overflow-hidden max-h-[460px] flex items-center justify-center">
+                    <img
+                      src={post.imageUrl}
+                      alt="Post content"
+                      className="w-full h-full object-cover max-h-[460px]"
+                    />
+                  </div>
+                )}
+
+                {/* 3. Action Bar (Heart, Comment, Share, Bookmark) */}
+                <div className="p-3.5 sm:p-4 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      {/* Like Heart */}
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLike(post)}
+                        className="flex items-center gap-1.5 transition-transform active:scale-125 focus:outline-none"
+                        title={isLiked ? 'Unlike' : 'Like'}
+                      >
+                        <Heart
+                          size={22}
+                          className={
+                            isLiked
+                              ? 'text-rose-500 fill-rose-500'
+                              : 'text-slate-700 dark:text-slate-200 hover:text-rose-500 transition-colors'
+                          }
+                        />
+                      </button>
+
+                      {/* Comment Bubble */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveCommentPostId(isCommentsExpanded ? null : post._id)
+                        }
+                        className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 transition-colors focus:outline-none"
+                        title="Comment"
+                      >
+                        <MessageCircle size={22} />
+                      </button>
+
+                      {/* Share / Send */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (navigator.share) {
+                            navigator.share({ title: post.title || 'CampusCircle Post', text: post.content, url: window.location.href });
+                          } else {
+                            navigator.clipboard.writeText(window.location.href);
+                            alert('Link copied to clipboard!');
+                          }
+                        }}
+                        className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 transition-colors focus:outline-none"
+                        title="Share"
+                      >
+                        <Send size={20} />
+                      </button>
+                    </div>
+
+                    {/* Bookmark */}
+                    <button
+                      type="button"
+                      onClick={() => toggleSavePost(post._id)}
+                      className="text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition-colors focus:outline-none"
+                      title={isSaved ? 'Unsave' : 'Save'}
+                    >
+                      <Bookmark
+                        size={21}
+                        className={isSaved ? 'text-indigo-600 fill-indigo-600' : ''}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Likes Count */}
+                  <div className="text-xs font-bold text-slate-900 dark:text-white">
+                    {likeCount} {likeCount === 1 ? 'like' : 'likes'}
+                  </div>
+
+                  {/* Post Caption / Content */}
+                  <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200">
+                    <span className="font-bold text-slate-900 dark:text-white mr-2">
+                      @{post.creatorAlias}
+                    </span>
+                    {post.title && <span className="font-bold text-slate-900 dark:text-white mr-1.5">{post.title} —</span>}
+                    <span>{post.content}</span>
+                  </div>
+
+                  {/* Embedded Poll (if present) */}
+                  {post.poll && (
+                    <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 space-y-2 mt-2">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                          <BarChart2 size={13} className="text-indigo-500" />
+                          {post.poll.question}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-medium">
+                          {pollTotal} {pollTotal === 1 ? 'vote' : 'votes'}
                         </span>
                       </div>
 
-                      {/* Post Title & Text */}
-                      {post.title && (
-                        <h3 className="text-sm md:text-base font-bold text-slate-900 dark:text-white leading-snug">
-                          {post.title}
-                        </h3>
-                      )}
-
-                      <p className="text-xs md:text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line font-medium">
-                        {post.content}
-                      </p>
-
-                      {/* Post Image Banner if uploaded */}
-                      {post.imageUrl && (
-                        <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 max-h-80">
-                          <img
-                            src={post.imageUrl}
-                            alt="Post media"
-                            className="w-full h-full object-cover"
-                          />
-                        </div>
-                      )}
-
-                      {/* Interactive Embedded Poll */}
-                      {post.poll && (
-                        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
-                          <div className="flex items-center justify-between">
-                            <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                              <BarChart2 size={13} className="text-indigo-500" />
-                              {post.poll.question}
-                            </h4>
-                            <span className="text-[10px] text-slate-400 font-medium">
-                              {pollTotal} {pollTotal === 1 ? 'vote' : 'votes'}
-                            </span>
-                          </div>
-
-                          <div className="space-y-2">
-                            {post.poll.options?.map((opt) => {
-                              const pct = pollTotal > 0 ? Math.round(((opt.votes || 0) / pollTotal) * 100) : 0;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  onClick={() => handleVotePoll(post._id, opt.id)}
-                                  className="w-full text-left relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 p-2.5 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-colors group"
-                                >
-                                  {/* Animated Percentage Bar */}
-                                  <div
-                                    className="absolute left-0 top-0 bottom-0 bg-indigo-100 dark:bg-indigo-950/70 transition-all duration-500"
-                                    style={{ width: `${pct}%` }}
-                                  />
-                                  <div className="relative flex items-center justify-between text-xs font-medium text-slate-800 dark:text-slate-200">
-                                    <span>{opt.text}</span>
-                                    <span className="font-mono text-[11px] text-slate-500 group-hover:text-indigo-600 font-bold">
-                                      {pct}% ({opt.votes || 0})
-                                    </span>
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Tags */}
-                      {post.tags && post.tags.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                          {post.tags.map((tag, i) => (
-                            <span
-                              key={i}
-                              className="text-[10px] text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-md"
-                            >
-                              #{tag}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Footer Actions */}
-                      <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
-                        <button
-                          onClick={() => setActiveCommentPostId(isCommentOpen ? null : post._id)}
-                          className="flex items-center gap-1.5 hover:text-indigo-600 transition-colors font-semibold"
-                        >
-                          <MessageSquare size={14} />
-                          <span>{post.commentCount || 0} Comments</span>
-                        </button>
-
-                        <div className="flex items-center gap-3">
-                          <button className="hover:text-indigo-600 transition-colors flex items-center gap-1 text-[11px]">
-                            <Share2 size={13} />
-                            <span>Share</span>
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Expandable Comments Section */}
-                      {isCommentOpen && (
-                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3 animate-in fade-in">
-                          {/* Comment Input */}
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              placeholder="Add an anonymous reply..."
-                              value={commentInput}
-                              onChange={(e) => setCommentInput(e.target.value)}
-                              onKeyDown={(e) => e.key === 'Enter' && handleAddComment(post._id)}
-                              className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
-                            />
+                      <div className="space-y-1.5">
+                        {post.poll.options?.map((opt) => {
+                          const pct = pollTotal > 0 ? Math.round(((opt.votes || 0) / pollTotal) * 100) : 0;
+                          return (
                             <button
-                              onClick={() => handleAddComment(post._id)}
-                              className="p-1.5 rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
+                              key={opt.id}
+                              type="button"
+                              onClick={() => handleVotePoll(post._id, opt.id)}
+                              className="w-full text-left relative overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 p-2 bg-white dark:bg-slate-900 hover:border-indigo-400 transition-colors"
                             >
-                              <Send size={13} />
-                            </button>
-                          </div>
-
-                          {/* Comment List */}
-                          <div className="space-y-2">
-                            {(post.comments || []).map((c) => (
                               <div
-                                key={c.id}
-                                className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 text-xs space-y-1"
-                              >
-                                <div className="flex items-center justify-between text-[10px]">
-                                  <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                                    {c.authorAlias}
-                                  </span>
-                                  <span className="text-slate-400">
-                                    {new Date(c.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                                  </span>
-                                </div>
-                                <p className="text-slate-700 dark:text-slate-200">{c.text}</p>
+                                className="absolute left-0 top-0 bottom-0 bg-indigo-50 dark:bg-indigo-950/60 transition-all duration-300"
+                                style={{ width: `${pct}%` }}
+                              />
+                              <div className="relative flex items-center justify-between text-xs font-medium text-slate-800 dark:text-slate-200">
+                                <span>{opt.text}</span>
+                                <span className="font-mono text-[11px] text-slate-500 font-bold">
+                                  {pct}% ({opt.votes || 0})
+                                </span>
                               </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-
-      </div>
-
-      {/* ============================================================== */}
-      {/* MODAL 0: DETAILED EVENT MODAL (VIEW ALL DETAILS & RSVP)       */}
-      {/* ============================================================== */}
-      {selectedEventModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setSelectedEventModal(null)}
-        >
-          <div
-            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 relative max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-150"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Banner with Close Button */}
-            <div className="relative h-44 sm:h-52 w-full bg-slate-900 shrink-0">
-              <img
-                src={selectedEventModal.imageUrl}
-                alt={selectedEventModal.title}
-                className="w-full h-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-black/40 to-transparent" />
-              <button
-                type="button"
-                onClick={() => setSelectedEventModal(null)}
-                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/90 transition-colors"
-              >
-                <X size={16} />
-              </button>
-              <div className="absolute bottom-3 left-4 right-4">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-600 text-white mr-2">
-                  {selectedEventModal.category}
-                </span>
-                <span className="text-xs font-mono font-bold text-amber-300">
-                  {selectedEventModal.date}
-                </span>
-                <h2 className="text-base sm:text-lg font-black text-white mt-1 leading-snug">
-                  {selectedEventModal.title}
-                </h2>
-              </div>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
-              <div>
-                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Event Overview & Agenda
-                </h4>
-                <p className="text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
-                  {selectedEventModal.description}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-                  <span className="text-[10px] text-slate-400 block font-semibold">Location / Venue</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1 mt-0.5">
-                    <MapPin size={12} className="text-rose-500" />
-                    {selectedEventModal.venue || selectedEventModal.location || 'Campus'}
-                  </span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-                  <span className="text-[10px] text-slate-400 block font-semibold">Organized By</span>
-                  <span className="font-bold text-slate-800 dark:text-slate-200 text-xs mt-0.5 block truncate">
-                    {selectedEventModal.groupName || selectedEventModal.organizer || 'Student Council'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Row */}
-              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 gap-2">
-                <span className="text-xs text-slate-500">
-                  👥 <strong>{selectedEventModal.goingCount || 0}</strong> students going
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleRsvp(selectedEventModal._id, 'going')}
-                    className={'px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ' + (
-                      selectedEventModal.userRsvp === 'going'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-rose-500 hover:bg-rose-600 text-white'
-                    )}
-                  >
-                    {selectedEventModal.userRsvp === 'going' ? '✓ Registered / Going' : 'RSVP Going'}
-                  </button>
-                  {selectedEventModal.linkUrl && (
-                    <a
-                      href={selectedEventModal.linkUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs"
-                    >
-                      <span>Register Link</span>
-                      <ArrowRight size={13} />
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* More Campus Events List */}
-              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  More Campus Events ({events.length})
-                </span>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {events.filter(e => e._id !== selectedEventModal._id).map((otherEvt) => (
-                    <div
-                      key={otherEvt._id}
-                      onClick={() => setSelectedEventModal(otherEvt)}
-                      className="p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between cursor-pointer transition-colors"
-                    >
-                      <div className="min-w-0 pr-2">
-                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{otherEvt.title}</p>
-                        <p className="text-[10px] text-slate-400 font-mono">{otherEvt.date}</p>
+                            </button>
+                          );
+                        })}
                       </div>
-                      <span className="text-[10px] text-indigo-600 font-bold shrink-0">View &rarr;</span>
                     </div>
-                  ))}
+                  )}
+
+                  {/* Tags */}
+                  {post.tags && post.tags.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                      {post.tags.map((tag, i) => (
+                        <span
+                          key={i}
+                          className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium"
+                        >
+                          #{tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Comments Preview */}
+                  {(post.comments?.length > 0 || (post.commentCount || 0) > 0) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveCommentPostId(isCommentsExpanded ? null : post._id)
+                      }
+                      className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 font-medium block pt-0.5"
+                    >
+                      {isCommentsExpanded
+                        ? 'Hide comments'
+                        : `View all ${post.commentCount || post.comments?.length || 0} comments`}
+                    </button>
+                  )}
+
+                  {/* Expanded Comments List */}
+                  {isCommentsExpanded && (
+                    <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 animate-in fade-in">
+                      {(post.comments || []).map((c) => (
+                        <div key={c.id} className="text-xs space-y-0.5">
+                          <span className="font-bold text-slate-900 dark:text-white mr-1.5">
+                            @{c.authorAlias}
+                          </span>
+                          <span className="text-slate-700 dark:text-slate-300">{c.text}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Inline Instagram Comment Composer */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="Add a comment..."
+                      value={commentInputs[post._id] || ''}
+                      onChange={(e) =>
+                        setCommentInputs({ ...commentInputs, [post._id]: e.target.value })
+                      }
+                      onKeyDown={(e) => e.key === 'Enter' && handleAddComment(post._id)}
+                      className="flex-1 bg-transparent text-xs text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none"
+                    />
+                    {(commentInputs[post._id] || '').trim() && (
+                      <button
+                        type="button"
+                        onClick={() => handleAddComment(post._id)}
+                        className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 focus:outline-none"
+                      >
+                        Post
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </div>
-          </div>
+              </article>
+            );
+          })}
         </div>
       )}
 
-            {/* ============================================================== */}
-      {/* MODAL 1: AUTHENTIC INSTAGRAM / FACEBOOK FULLSCREEN STORY VIEWER */}
+      {/* ============================================================== */}
+      {/* MODAL 1: AUTHENTIC FULLSCREEN INSTAGRAM STORY VIEWER           */}
       {/* ============================================================== */}
       {currentStoryPulse && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-lg animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/90 backdrop-blur-md animate-in fade-in"
           onClick={() => setActiveStoryIdx(null)}
         >
-          {/* Left Arrow (Prev Story) */}
           {activeStoryIdx > 0 && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 handlePrevStory();
               }}
-              className="hidden md:flex absolute left-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
+              className="hidden md:flex absolute left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
               title="Previous Story"
             >
-              <ChevronLeft size={28} className="group-hover:-translate-x-0.5 transition-transform" />
+              <ChevronLeft size={24} className="group-hover:-translate-x-0.5 transition-transform" />
             </button>
           )}
 
-          {/* Right Arrow (Next Story) */}
           {activeStoryIdx < pulses.length - 1 && (
             <button
               onClick={(e) => {
                 e.stopPropagation();
                 handleNextStory();
               }}
-              className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
+              className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
               title="Next Story"
             >
-              <ChevronRight size={28} className="group-hover:translate-x-0.5 transition-transform" />
+              <ChevronRight size={24} className="group-hover:translate-x-0.5 transition-transform" />
             </button>
           )}
 
-          {/* Story Container Frame (Mobile/Instagram Aspect Ratio) */}
           <div
-            className="w-full max-w-sm h-[85vh] max-h-[680px] rounded-3xl bg-gradient-to-b from-[#19112e] via-[#241842] to-[#140e26] border border-purple-500/30 p-5 text-white shadow-2xl relative flex flex-col justify-between overflow-hidden"
+            className="w-full max-w-sm h-[85vh] max-h-[660px] rounded-3xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-slate-800 p-5 text-white shadow-2xl relative flex flex-col justify-between overflow-hidden"
             onClick={(e) => e.stopPropagation()}
             onMouseEnter={() => setIsStoryPaused(true)}
             onMouseLeave={() => setIsStoryPaused(false)}
           >
-            {/* Top Instagram-style Segmented Story Progress Bars */}
+            {/* Segmented Progress Bars */}
             <div className="flex items-center gap-1.5 z-20">
               {pulses.map((_, idx) => (
                 <div
@@ -1020,7 +797,7 @@ export default function CampusPulsePage() {
                   onClick={() => openStoryAt(idx)}
                 >
                   <div
-                    className="h-full bg-gradient-to-r from-amber-400 to-rose-400 rounded-full transition-all duration-75"
+                    className="h-full bg-white rounded-full transition-all duration-75"
                     style={{
                       width:
                         idx < activeStoryIdx
@@ -1034,22 +811,22 @@ export default function CampusPulsePage() {
               ))}
             </div>
 
-            {/* Story Header */}
+            {/* Header */}
             <div className="flex items-center justify-between z-20 pt-2">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-rose-500 to-purple-600">
-                  <div className="w-full h-full rounded-full bg-purple-900 flex items-center justify-center font-black text-xs text-white">
+                <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500">
+                  <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center font-bold text-xs text-white">
                     {currentStoryPulse.creatorAlias?.slice(0, 2).toUpperCase() || 'ST'}
                   </div>
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="text-xs font-bold text-white">
-                      {currentStoryPulse.creatorAlias}
+                      @{currentStoryPulse.creatorAlias}
                     </h3>
-                    <span className="text-[10px] text-amber-300 font-mono">24h</span>
+                    <span className="text-[10px] text-slate-400 font-mono">24h</span>
                   </div>
-                  <span className="text-[10px] text-purple-200/80 block">
+                  <span className="text-[10px] text-slate-300 block">
                     {currentStoryPulse.sticker}
                   </span>
                 </div>
@@ -1073,25 +850,24 @@ export default function CampusPulsePage() {
               </div>
             </div>
 
-            {/* Story Central Content Canvas */}
+            {/* Center Canvas */}
             <div className="my-auto py-8 text-center px-3 z-10 space-y-4">
-              <div className="inline-block px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/20 text-amber-300 border border-amber-400/30">
+              <div className="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-amber-300 border border-white/20">
                 {currentStoryPulse.tag}
               </div>
 
-              <h2 className="text-xl md:text-2xl font-black leading-snug tracking-tight text-white drop-shadow-md">
+              <h2 className="text-xl md:text-2xl font-bold leading-snug tracking-tight text-white drop-shadow-sm">
                 "{currentStoryPulse.content}"
               </h2>
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 backdrop-blur-md text-xs font-semibold text-purple-200">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 backdrop-blur-md text-xs font-medium text-slate-300">
                 <MapPin size={13} className="text-rose-400" />
                 <span>{currentStoryPulse.sticker}</span>
               </div>
             </div>
 
-            {/* Bottom Interaction & Floating Emoji Reactions */}
+            {/* Bottom Reactions & Reply */}
             <div className="z-20 space-y-3 pt-3 border-t border-white/10">
-              {/* Quick Reactions Bar */}
               <div className="flex items-center justify-around">
                 {['🔥', '⚡', '😂', '👀', '❤️'].map((emoji) => {
                   const count = currentStoryPulse.reactions?.[emoji] || 0;
@@ -1099,50 +875,45 @@ export default function CampusPulsePage() {
                     <button
                       key={emoji}
                       onClick={() => handleReactPulse(currentStoryPulse._id, emoji)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-rose-500/30 text-sm font-bold transition-all hover:scale-110 active:scale-95"
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-sm font-bold transition-all hover:scale-110 active:scale-95"
                     >
                       <span>{emoji}</span>
-                      <span className="text-[11px] font-mono text-purple-200">{count}</span>
+                      <span className="text-[11px] font-mono text-slate-300">{count}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Story Reply Input */}
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  placeholder={`Reply anonymously to ${currentStoryPulse.creatorAlias}...`}
+                  placeholder={`Reply to @${currentStoryPulse.creatorAlias}...`}
                   value={storyReplyText}
                   onChange={(e) => setStoryReplyText(e.target.value)}
-                  className="flex-1 px-3.5 py-2 text-xs rounded-2xl bg-white/10 border border-white/20 text-white placeholder-purple-200/50 focus:outline-none focus:border-rose-400"
+                  className="flex-1 px-3.5 py-2 text-xs rounded-full bg-white/10 border border-white/20 text-white placeholder-slate-400 focus:outline-none focus:border-white"
                 />
                 <button
                   onClick={() => {
                     if (storyReplyText.trim()) {
-                      alert(`Anonymous reaction sent to ${currentStoryPulse.creatorAlias}!`);
+                      alert(`Reaction sent to @${currentStoryPulse.creatorAlias}!`);
                       setStoryReplyText('');
                     }
                   }}
-                  className="p-2 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white text-xs font-bold transition-colors"
+                  className="p-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
                 >
                   <Send size={14} />
                 </button>
               </div>
             </div>
-
-            {/* Background decorative gradients */}
-            <div className="absolute top-1/4 -right-20 w-64 h-64 rounded-full bg-rose-500/20 blur-3xl pointer-events-none" />
-            <div className="absolute bottom-10 -left-20 w-64 h-64 rounded-full bg-indigo-500/25 blur-3xl pointer-events-none" />
           </div>
         </div>
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 2: DROP ANONYMOUS BUZZ POST */}
+      {/* MODAL 2: CREATE POST MODAL                                     */}
       {/* ============================================================== */}
       {createPostOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative">
             <button
               onClick={() => setCreatePostOpen(false)}
@@ -1151,9 +922,8 @@ export default function CampusPulsePage() {
               ×
             </button>
 
-            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
-              <Sparkles size={18} className="text-rose-500" />
-              Drop Campus Buzz
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3">
+              New Campus Post
             </h2>
 
             <form onSubmit={handleCreatePost} className="space-y-3.5">
@@ -1162,7 +932,7 @@ export default function CampusPulsePage() {
                   type="text"
                   value={postTitle}
                   onChange={(e) => setPostTitle(e.target.value)}
-                  placeholder="Catchy Headline (Optional)"
+                  placeholder="Title or Topic (Optional)"
                   className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-bold"
                 />
               </div>
@@ -1173,10 +943,27 @@ export default function CampusPulsePage() {
                   required
                   value={postContent}
                   onChange={(e) => setPostContent(e.target.value)}
-                  placeholder="What's happening on campus? Spills, questions, fest updates..."
+                  placeholder="Write a caption... What's on your mind?"
                   className="w-full p-3.5 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 />
               </div>
+
+              {/* Image Preview if selected */}
+              {postImagePreview && (
+                <div className="relative rounded-2xl overflow-hidden max-h-48 border border-slate-200 dark:border-slate-700">
+                  <img src={postImagePreview} alt="Preview" className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPostImage(null);
+                      setPostImagePreview(null);
+                    }}
+                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1198,7 +985,7 @@ export default function CampusPulsePage() {
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-[10px] font-semibold text-slate-500">
-                      Anonymous Persona
+                      Handle / Alias
                     </label>
                     <button
                       type="button"
@@ -1212,8 +999,8 @@ export default function CampusPulsePage() {
                     type="text"
                     value={postAlias}
                     onChange={(e) => setPostAlias(e.target.value)}
-                    placeholder="e.g. Crimson Owl #42"
-                    className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                    placeholder="e.g. crimson_owl_42"
+                    className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono"
                   />
                 </div>
               </div>
@@ -1269,17 +1056,17 @@ export default function CampusPulsePage() {
                   <button
                     type="button"
                     onClick={() => postImageInputRef.current?.click()}
-                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-rose-500 hover:bg-slate-50 text-xs flex items-center gap-1 font-semibold"
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 text-xs flex items-center gap-1 font-semibold"
                   >
-                    <Camera size={14} />
-                    <span>{postImage ? 'Photo Attached' : 'Photo'}</span>
+                    <Camera size={14} className="text-rose-500" />
+                    <span>{postImage ? 'Photo Added' : 'Attach Photo'}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowPollCreator(!showPollCreator)}
-                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-indigo-600 hover:bg-slate-50 text-xs flex items-center gap-1 font-semibold"
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 text-xs flex items-center gap-1 font-semibold"
                   >
-                    <BarChart2 size={14} />
+                    <BarChart2 size={14} className="text-indigo-500" />
                     <span>Poll</span>
                   </button>
                 </div>
@@ -1287,9 +1074,9 @@ export default function CampusPulsePage() {
                 <button
                   type="submit"
                   disabled={submittingPost}
-                  className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-md shadow-rose-500/20"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs"
                 >
-                  {submittingPost ? 'Posting...' : 'Publish Buzz'}
+                  {submittingPost ? 'Sharing...' : 'Share'}
                 </button>
               </div>
             </form>
@@ -1298,10 +1085,10 @@ export default function CampusPulsePage() {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 3: SHARE 24H PULSE (STORY) */}
+      {/* MODAL 3: SHARE 24H PULSE STORY                                 */}
       {/* ============================================================== */}
       {createPulseOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative">
             <button
               onClick={() => setCreatePulseOpen(false)}
@@ -1310,12 +1097,11 @@ export default function CampusPulsePage() {
               ×
             </button>
 
-            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-2 flex items-center gap-2">
-              <Zap size={18} className="text-amber-500" />
-              Share 24h Campus Pulse (Story)
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">
+              Add Campus Story
             </h2>
             <p className="text-xs text-slate-400 mb-4">
-              Disappears in 24 hours. Seen in the top-right Campus Pulse story rail.
+              Disappears after 24 hours. Seen in the top stories rail.
             </p>
 
             <form onSubmit={handleCreatePulse} className="space-y-3.5">
@@ -1342,7 +1128,7 @@ export default function CampusPulsePage() {
                   required
                   value={pulseContent}
                   onChange={(e) => setPulseContent(e.target.value)}
-                  placeholder="e.g. Free coffee in Innovation Center, or anyone got past year model question papers?"
+                  placeholder="What's happening right now? Free pizza in amphitheater, lab viva question tips..."
                   className="w-full p-3 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 />
               </div>
@@ -1350,9 +1136,9 @@ export default function CampusPulsePage() {
               <button
                 type="submit"
                 disabled={submittingPulse}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-bold text-xs shadow-md shadow-amber-500/20"
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 hover:from-amber-600 hover:to-rose-600 text-white font-bold text-xs shadow-xs"
               >
-                {submittingPulse ? 'Posting...' : 'Share Pulse Story'}
+                {submittingPulse ? 'Sharing...' : 'Share to Story'}
               </button>
             </form>
           </div>
