@@ -7,7 +7,6 @@ import {
   Calendar,
   Clock,
   MapPin,
-  ChevronUp,
   ChevronDown,
   ChevronLeft,
   ChevronRight,

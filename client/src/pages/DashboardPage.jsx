@@ -34,7 +34,7 @@ export default function DashboardPage() {
               IA-2 Dec 4
             </span>
             <span className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-              AI Concepts (BAINB501) • 09:30 AM
+              AI Concepts (BAICB501) • 09:30 AM
             </span>
           </div>
           <div className="flex items-center gap-2">
