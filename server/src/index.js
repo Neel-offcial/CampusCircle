@@ -23,6 +23,8 @@ import feedRoutes from './routes/feedRoutes.js';
 import marketplaceRoutes from './routes/marketplaceRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import examRoutes from './routes/examRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
+import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -76,6 +78,12 @@ app.use('/api/feed', feedRoutes);
 app.use('/api/marketplace', marketplaceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/exams', examRoutes);
+app.use('/api/notifications', notificationRoutes);
+
+// Periodic alert scan for IA (7 days), Assignments (24h), and Events (24h)
+setInterval(() => {
+  checkAndDispatchAlerts().catch(err => console.error('[PushAlerts] Interval scan error:', err.message));
+}, 60 * 60 * 1000); // Check every hour
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

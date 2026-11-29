@@ -18,7 +18,9 @@ const INITIAL_SCHEMA = {
   gpaProfiles: [],
   crApplications: [],
   academicDocuments: [],
-  examSchedules: []
+  examSchedules: [],
+  pushSubscriptions: [],
+  sentAlerts: []
 };
 
 class JSONDatabase {

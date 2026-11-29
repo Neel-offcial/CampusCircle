@@ -1,0 +1,27 @@
+import express from 'express';
+import {
+  getVapidPublicKey,
+  subscribe,
+  unsubscribe,
+  getStatus,
+  getAlerts,
+  testPush,
+  triggerAlertCheck
+} from '../controllers/notificationController.js';
+import { authenticate } from '../middleware/auth.js';
+
+const router = express.Router();
+
+// Public route to fetch VAPID public key
+router.get('/vapid-public-key', getVapidPublicKey);
+
+// Authenticated routes
+router.use(authenticate);
+router.get('/status', getStatus);
+router.get('/alerts', getAlerts);
+router.post('/subscribe', subscribe);
+router.post('/unsubscribe', unsubscribe);
+router.post('/test-push', testPush);
+router.post('/check-alerts', triggerAlertCheck);
+
+export default router;

@@ -25,6 +25,15 @@ import { useTheme } from '../context/ThemeContext';
 import CRApplyModal from './CRApplyModal';
 import SuperAdminModal from './SuperAdminModal';
 import ExamScheduleModal from './ExamScheduleModal';
+import {
+  isPushSupported,
+  registerServiceWorker,
+  getCurrentPushSubscription,
+  subscribeToPushNotifications,
+  unsubscribeFromPushNotifications,
+  sendTestPush,
+  fetchActiveAlerts
+} from '../services/pushNotification';
 
 export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery, onToggleMobileMenu }) {
   const { user, isVerified, updateProfile, logout } = useAuth();
@@ -108,11 +117,76 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
     };
   }, []);
 
-  const notifications = [
-    { id: 1, title: 'CIE-2 Schedule Released', group: 'CSE 5th Sem - Section C', time: '10m ago' },
-    { id: 2, title: 'React Lab Manual Uploaded', group: 'React Lab (BRALB507)', time: '1h ago' },
-    { id: 3, title: 'AI Minimax Assignment Due in 3 Days', group: 'CSE 5th Sem', time: '3h ago' }
-  ];
+  // Live Academic Alerts & Push Notification State
+  const [alerts, setAlerts] = useState([]);
+  const [isPushSubscribed, setIsPushSubscribed] = useState(false);
+  const [pushLoading, setPushLoading] = useState(false);
+  const [testPushLoading, setTestPushLoading] = useState(false);
+  const [pushStatusMessage, setPushStatusMessage] = useState('');
+
+  // Register service worker and load alerts on mount
+  useEffect(() => {
+    registerServiceWorker();
+
+    // Check if browser already has active push subscription
+    getCurrentPushSubscription().then((sub) => {
+      setIsPushSubscribed(Boolean(sub));
+    });
+
+    // Load active academic alerts (IA in 1 week, assignments due in 24h, events closing in 24h)
+    fetchActiveAlerts()
+      .then((data) => setAlerts(data.alerts || []))
+      .catch(() => {});
+  }, [user]);
+
+  // Refresh alerts when opening the notifications dropdown
+  useEffect(() => {
+    if (showNotifications) {
+      fetchActiveAlerts()
+        .then((data) => setAlerts(data.alerts || []))
+        .catch(() => {});
+    }
+  }, [showNotifications]);
+
+  // Toggle Push Notifications (Enable / Disable)
+  const handleTogglePush = async () => {
+    if (!isPushSupported()) {
+      alert('Push notifications are not supported in this browser.');
+      return;
+    }
+
+    setPushLoading(true);
+    setPushStatusMessage('');
+    try {
+      if (isPushSubscribed) {
+        await unsubscribeFromPushNotifications();
+        setIsPushSubscribed(false);
+        setPushStatusMessage('Push notifications turned off.');
+      } else {
+        await subscribeToPushNotifications();
+        setIsPushSubscribed(true);
+        setPushStatusMessage('✓ Lock-screen push active! You will get alerts for exams & deadlines.');
+      }
+    } catch (err) {
+      alert(err.message || 'Could not update push notification status.');
+    } finally {
+      setPushLoading(false);
+    }
+  };
+
+  // Trigger immediate test push
+  const handleSendTestPush = async () => {
+    setTestPushLoading(true);
+    setPushStatusMessage('');
+    try {
+      const res = await sendTestPush();
+      setPushStatusMessage('✓ ' + (res.message || 'Test notification sent! Check your screen.'));
+    } catch (err) {
+      alert(err.response?.data?.message || err.message || 'Failed to send test push.');
+    } finally {
+      setTestPushLoading(false);
+    }
+  };
 
   // Randomize Avatar
   const handleShuffleAvatar = () => {
@@ -226,16 +300,30 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
                 ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400'
                 : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
             }`}
-            title="Notifications"
+            title="Notifications & Academic Alerts"
           >
             <Bell size={17} />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-slate-900"></span>
+            {alerts.length > 0 ? (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900 animate-pulse">
+                {alerts.length}
+              </span>
+            ) : (
+              <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-slate-900"></span>
+            )}
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-3 z-50 animate-in fade-in zoom-in-95 duration-100">
+            <div className="absolute right-0 mt-2 w-84 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-3.5 z-50 animate-in fade-in zoom-in-95 duration-100 max-h-[85vh] flex flex-col">
+              {/* Header */}
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 px-1">
-                <span className="text-xs font-bold text-slate-800 dark:text-slate-100">Notifications</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-black text-slate-900 dark:text-white">Academic Alerts</span>
+                  {alerts.length > 0 && (
+                    <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900">
+                      {alerts.length} Active
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setShowNotifications(false)}
@@ -244,20 +332,103 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
                   <X size={14} />
                 </button>
               </div>
-              <div className="space-y-1.5">
-                {notifications.map((n) => (
-                  <div
-                    key={n.id}
-                    onClick={() => setShowNotifications(false)}
-                    className="p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer"
-                  >
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">{n.title}</p>
-                    <div className="flex items-center justify-between text-[10px] text-slate-400 mt-1">
-                      <span>{n.group}</span>
-                      <span>{n.time}</span>
-                    </div>
+
+              {/* Browser Push Device Card */}
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 mb-2.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <span>📱 Phone Lock-Screen Push</span>
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      Buzzes your phone for IA (1 wk) & Assignments (24h)
+                    </p>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    disabled={pushLoading}
+                    onClick={handleTogglePush}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
+                      isPushSubscribed
+                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                        : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                    }`}
+                  >
+                    {pushLoading ? (
+                      <RefreshCw size={10} className="animate-spin" />
+                    ) : isPushSubscribed ? (
+                      'Active ✓'
+                    ) : (
+                      'Turn On'
+                    )}
+                  </button>
+                </div>
+
+                {isPushSubscribed && (
+                  <div className="flex items-center justify-between pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 text-[10px]">
+                    <span className="text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                      Subscribed on this device
+                    </span>
+                    <button
+                      type="button"
+                      disabled={testPushLoading}
+                      onClick={handleSendTestPush}
+                      className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline flex items-center gap-0.5"
+                    >
+                      {testPushLoading ? 'Sending...' : '⚡ Test Notification'}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* Status Message */}
+              {pushStatusMessage && (
+                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-[11px] font-medium mb-2 animate-in fade-in">
+                  {pushStatusMessage}
+                </div>
+              )}
+
+              {/* Active Alerts List (Targeted to IA, Assignments, Events) */}
+              <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
+                {alerts.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400 space-y-1">
+                    <p className="font-bold text-slate-600 dark:text-slate-300">All Caught Up! 🎉</p>
+                    <p className="text-[11px]">No exams approaching in 7 days or assignments due in 24 hours.</p>
+                  </div>
+                ) : (
+                  alerts.map((alert) => (
+                    <div
+                      key={alert.id}
+                      onClick={() => {
+                        setShowNotifications(false);
+                        navigate(alert.url);
+                      }}
+                      className="p-2.5 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors cursor-pointer border border-transparent hover:border-slate-200 dark:hover:border-slate-700"
+                    >
+                      <div className="flex items-start justify-between gap-1.5">
+                        <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                          {alert.title}
+                        </p>
+                        <span className={`text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md whitespace-nowrap shrink-0 ${
+                          alert.type === 'ia'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                            : alert.type === 'assignment'
+                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                            : 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
+                        }`}>
+                          {alert.badge}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                        {alert.body}
+                      </p>
+                      <div className="flex items-center justify-between text-[10px] text-indigo-600 dark:text-indigo-400 font-bold mt-1.5">
+                        <span>Tap to view details &rarr;</span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
