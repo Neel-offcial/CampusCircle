@@ -298,8 +298,10 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       onChange={(e) => setUploadData({ ...uploadData, type: e.target.value })}
                       className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold"
                     >
-                      <option value="timetable">Master Class Timetable</option>
-                      <option value="calendar">VTU Academic Calendar</option>
+                      <option value="timetable">Class Timetable (PDF/Image)</option>
+                      <option value="calendar">Academic Calendar (PDF)</option>
+                      <option value="ia_schedule">IA / CIE Schedule (PDF)</option>
+                      <option value="lab_schedule">Lab Schedule (PDF)</option>
                     </select>
                   </div>
                 </div>

@@ -8,7 +8,9 @@ import {
   BookOpen,
   Layers,
   Coffee,
-  Utensils
+  Utensils,
+  FileText,
+  ExternalLink
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -32,6 +34,7 @@ export default function AttendancePage() {
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
   const [syncMessage, setSyncMessage] = useState('');
+  const [pinnedTimetable, setPinnedTimetable] = useState(null); // Official uploaded timetable doc
 
   // Day-of-Week selector (defaults to current day of the week)
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -40,12 +43,16 @@ export default function AttendancePage() {
 
   const loadData = async () => {
     try {
-      const [attRes, timeRes] = await Promise.all([
+      const [attRes, timeRes, docsRes] = await Promise.all([
         api.get('/attendance'),
-        api.get('/attendance/timetable')
+        api.get('/attendance/timetable'),
+        api.get('/admin/academic-documents?type=timetable').catch(() => ({ data: { documents: [] } }))
       ]);
       setAttendance(attRes.data);
       setTimetable(timeRes.data.timetable);
+      // Pin the most recent uploaded timetable doc
+      const docs = docsRes.data.documents || [];
+      if (docs.length > 0) setPinnedTimetable(docs[0]);
     } catch (err) {
       console.error(err);
     } finally {
@@ -94,6 +101,32 @@ export default function AttendancePage() {
           <CheckCircle2 size={15} />
           <span>{syncMessage}</span>
         </div>
+      )}
+
+      {/* Pinned Official Timetable Doc (if admin uploaded one) */}
+      {pinnedTimetable && (
+        <a
+          href={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || ''}/uploads/${pinnedTimetable.filename}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 text-xs hover:border-indigo-400 transition-colors group"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
+              <FileText size={15} />
+            </div>
+            <div>
+              <p className="font-black text-slate-900 dark:text-white text-xs">{pinnedTimetable.title}</p>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Official Timetable • {pinnedTimetable.department} • Sem {pinnedTimetable.semester} • {pinnedTimetable.academicYear}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold group-hover:gap-2 transition-all">
+            <span className="hidden sm:inline">View PDF</span>
+            <ExternalLink size={13} />
+          </div>
+        </a>
       )}
 
       {/* COMBINED OVERALL ATTENDANCE & CLASSES CONDUCTED HEADER */}
