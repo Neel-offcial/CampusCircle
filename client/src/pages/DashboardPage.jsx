@@ -10,6 +10,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import ExamScheduleModal from '../components/ExamScheduleModal';
 import SuperAdminModal from '../components/SuperAdminModal';
 import MarketplacePage from './MarketplacePage';
@@ -32,11 +33,11 @@ export default function DashboardPage() {
   useEffect(() => {
     // Fetch latest academic calendar + IA schedule docs
     Promise.all([
-      fetch('/api/admin/academic-documents?type=calendar').then(r => r.json()).catch(() => ({ documents: [] })),
-      fetch('/api/admin/academic-documents?type=ia_schedule').then(r => r.json()).catch(() => ({ documents: [] }))
-    ]).then(([calData, iaData]) => {
-      const calDocs = calData.documents || [];
-      const iaDocs = iaData.documents || [];
+      api.get('/admin/academic-documents?type=calendar').catch(() => ({ data: { documents: [] } })),
+      api.get('/admin/academic-documents?type=ia_schedule').catch(() => ({ data: { documents: [] } }))
+    ]).then(([calRes, iaRes]) => {
+      const calDocs = calRes.data?.documents || [];
+      const iaDocs = iaRes.data?.documents || [];
       if (calDocs.length > 0) setPinnedCalendar(calDocs[0]);
       if (iaDocs.length > 0) setPinnedIaSchedule(iaDocs[0]);
     });
@@ -101,7 +102,7 @@ export default function DashboardPage() {
       {/* Pinned Academic Calendar (if admin uploaded one) */}
       {pinnedCalendar && (
         <a
-          href={`/uploads/${pinnedCalendar.filename}`}
+          href={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || ''}/uploads/${pinnedCalendar.filename}`}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-900/60 text-xs hover:border-amber-400 transition-colors group"
@@ -127,7 +128,7 @@ export default function DashboardPage() {
       {/* Pinned IA Schedule (if admin uploaded one) */}
       {pinnedIaSchedule && (
         <a
-          href={`/uploads/${pinnedIaSchedule.filename}`}
+          href={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || ''}/uploads/${pinnedIaSchedule.filename}`}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200/80 dark:border-rose-900/60 text-xs hover:border-rose-400 transition-colors group"
