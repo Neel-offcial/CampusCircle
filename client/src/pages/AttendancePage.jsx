@@ -66,10 +66,17 @@ export default function AttendancePage() {
 
   const overall = attendance?.overall;
 
-  // Selected Day's Schedule
+  // Selected Day's Schedule filtered by the user's registered batch (B1, B2, or B3)
+  const userBatch = user?.batch || 'B1';
   const activeDaySchedule = timetable?.days?.find(
     (d) => d.day.toLowerCase() === selectedDay.toLowerCase()
   );
+
+  const filteredClasses = (activeDaySchedule?.classes || []).filter((c) => {
+    if (c.isBreak) return true;
+    if (!c.batch || c.batch === 'ALL') return true;
+    return c.batch === userBatch;
+  });
 
   return (
     <div className="space-y-5">
@@ -328,12 +335,21 @@ export default function AttendancePage() {
 
         {/* Selected Day's Schedule List */}
         <div className="space-y-2">
-          {!activeDaySchedule || !activeDaySchedule.classes || activeDaySchedule.classes.length === 0 ? (
+          <div className="flex items-center justify-between pb-1">
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              {selectedDay}'s Classes
+            </span>
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/60">
+              Personalized for Batch {userBatch}
+            </span>
+          </div>
+
+          {!filteredClasses || filteredClasses.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400">
               No classes scheduled for {selectedDay}. Enjoy your day off!
             </div>
           ) : (
-            activeDaySchedule.classes.map((c, i) => {
+            filteredClasses.map((c, i) => {
               if (c.isBreak) {
                 const isLunch = c.subject?.toLowerCase().includes('lunch');
                 return (

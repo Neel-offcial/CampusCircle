@@ -53,6 +53,17 @@ export default function CampusPulsePage() {
 
   // Layout & Navigation State
   const [currentEventIdx, setCurrentEventIdx] = useState(0);
+  const [isEventHovered, setIsEventHovered] = useState(false);
+  const [selectedEventModal, setSelectedEventModal] = useState(null);
+
+  // Auto-slide events every 4 seconds unless hovered
+  useEffect(() => {
+    if (events.length <= 1 || isEventHovered) return;
+    const timer = setInterval(() => {
+      setCurrentEventIdx((prev) => (prev + 1) % events.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [events.length, isEventHovered]);
 
   // Instagram / Facebook Story Viewer State (Campus Pulse = 24h Stories)
   const [activeStoryIdx, setActiveStoryIdx] = useState(null); // null or index of active pulse
@@ -361,10 +372,154 @@ export default function CampusPulsePage() {
         </div>
       </div>
 
-      {/* 2. MAIN 2-COLUMN DASHBOARD */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* CENTER / MAIN COLUMN: THE STUDENT NEWSFEED (COLS 1-8) */}
-        <main className="lg:col-span-8 xl:col-span-8 space-y-4">
+      {/* 2. COMPACT AUTO-SLIDING HAPPENING ON CAMPUS (MOVED TO TOP) */}
+      {activeEvent && (
+        <div
+          onMouseEnter={() => setIsEventHovered(true)}
+          onMouseLeave={() => setIsEventHovered(false)}
+          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm space-y-3"
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-rose-500/10 dark:bg-rose-500/20 text-rose-500 flex items-center justify-center">
+                <Calendar size={16} />
+              </div>
+              <div>
+                <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                  Happening on Campus
+                </h2>
+                <p className="text-[10px] text-slate-400 font-medium">Fests, Tech & Contests • Tap Card for Full Details</p>
+              </div>
+            </div>
+
+            {events.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setCurrentEventIdx((prev) => (prev > 0 ? prev - 1 : events.length - 1))}
+                  className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
+                  title="Previous event"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <span className="text-[10px] font-mono font-bold text-slate-400 px-1">
+                  {(currentEventIdx % events.length) + 1}/{events.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCurrentEventIdx((prev) => (prev + 1) % events.length)}
+                  className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
+                  title="Next event"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Compact Clickable Event Card */}
+          <div
+            onClick={() => setSelectedEventModal(activeEvent)}
+            className="cursor-pointer rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 shadow-xs hover:border-rose-300 dark:hover:border-rose-800 transition-all group"
+          >
+            {/* Banner Thumbnail (Compact Height) */}
+            <div className="relative h-28 sm:h-36 w-full overflow-hidden bg-slate-900">
+              <img
+                src={activeEvent.imageUrl}
+                alt={activeEvent.title}
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-black/30 to-black/20" />
+
+              <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white shadow-xs">
+                  {activeEvent.category}
+                </span>
+                {activeEvent.urgency && (
+                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-400 text-slate-950">
+                    {activeEvent.urgency}
+                  </span>
+                )}
+              </div>
+
+              <div className="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between text-white">
+                <span className="text-[11px] font-mono font-bold text-amber-300">
+                  {activeEvent.date}
+                </span>
+                <span className="text-[10px] text-white/80 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
+                  Tap for Details &rarr;
+                </span>
+              </div>
+            </div>
+
+            {/* Compact Details & RSVP */}
+            <div className="p-3 sm:p-3.5 space-y-2">
+              <h3 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white line-clamp-1 group-hover:text-rose-600 dark:group-hover:text-rose-400 transition-colors">
+                {activeEvent.title}
+              </h3>
+              <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-1 leading-relaxed">
+                {activeEvent.description}
+              </p>
+
+              <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400 font-medium truncate max-w-[50%]">
+                  <MapPin size={11} className="text-rose-500 shrink-0" />
+                  <span className="truncate">{activeEvent.venue}</span>
+                </div>
+
+                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                  <span className="text-[10px] font-semibold text-slate-400 hidden sm:inline">
+                    👥 {activeEvent.goingCount || 0} going
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRsvp(activeEvent._id, 'interested')}
+                    className={`px-2 py-1 rounded-xl text-[10px] font-semibold transition-colors ${
+                      activeEvent.userRsvp === 'interested'
+                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                    }`}
+                  >
+                    {activeEvent.userRsvp === 'interested' ? '★ Interested' : '☆ Interested'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRsvp(activeEvent._id, 'going')}
+                    className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all shadow-sm ${
+                      activeEvent.userRsvp === 'going'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-rose-500 hover:bg-rose-600 text-white'
+                    }`}
+                  >
+                    {activeEvent.userRsvp === 'going' ? '✓ Going' : '+ Going'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Sliding Indicator Dots */}
+          <div className="flex items-center justify-center gap-1.5 pt-0.5">
+            {events.map((evt, idx) => (
+              <button
+                key={evt._id}
+                type="button"
+                onClick={() => setCurrentEventIdx(idx)}
+                className={`h-1.5 rounded-full transition-all ${
+                  idx === (currentEventIdx % events.length)
+                    ? 'w-6 bg-rose-500'
+                    : 'w-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300'
+                }`}
+                title={evt.title}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 3. STUDENT NEWSFEED STREAM */}
+      <div className="space-y-4">
           {/* ANONYMOUS CHAT ENTRY PILL */}
           <Link
             to="/confessions"
@@ -687,324 +842,133 @@ export default function CampusPulsePage() {
             </div>
           )}
 
-          {/* D. UPCOMING CAMPUS EVENTS (BOTTOM OF HOME TAB) */}
-          {events.length > 0 && (
-            <div className="p-4 md:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3 mt-6">
-              <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                  <Calendar size={15} className="text-rose-500" />
-                  <span>Upcoming Campus Events & Fests</span>
-                </span>
-                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-                  {events.length} Events
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                {events.map((evt) => (
-                  <div
-                    key={evt._id}
-                    className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex flex-col justify-between space-y-2.5"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2 mb-1">
-                        <span className="px-2 py-0.5 rounded-lg text-[9px] font-extrabold uppercase bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                          {evt.category || 'Event'}
-                        </span>
-                        <div className="text-right">
-                          <span className="text-[11px] font-black text-amber-500 dark:text-amber-400">
-                            {evt.date || 'Upcoming'}
-                          </span>
-                          {evt.time && <p className="text-[9px] text-slate-400">{evt.time}</p>}
-                        </div>
-                      </div>
-                      <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">
-                        {evt.title}
-                      </h4>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1 line-clamp-1">
-                        <MapPin size={11} className="text-slate-400 shrink-0" />
-                        <span>{evt.location || 'Campus'}</span>
-                        {evt.groupName && <span className="opacity-75">• By {evt.groupName}</span>}
-                      </p>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between gap-2">
-                      <button
-                        onClick={() => handleRsvp(evt._id, evt.userRsvp === 'going' ? 'cancel' : 'going')}
-                        className={`px-3 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${
-                          evt.userRsvp === 'going'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-                        }`}
-                      >
-                        {evt.userRsvp === 'going' ? 'Going ✓' : 'RSVP'}
-                      </button>
-
-                      {evt.linkUrl ? (
-                        <a
-                          href={evt.linkUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 rounded-xl text-[10px] font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 flex items-center gap-1 shadow-xs"
-                        >
-                          <span>Register Link</span>
-                          <ArrowUpRight size={11} />
-                        </a>
-                      ) : (
-                        <span className="text-[10px] text-slate-400 font-semibold">
-                          👥 {evt.goingCount || 0} Going
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </main>
-
-        {/* ============================================================ */}
-        {/* RIGHT COLUMN: CAMPUS PULSE (24H STORIES) & HAPPENING ON CAMPUS */}
-        {/* ============================================================ */}
-        <aside className="lg:col-span-4 xl:col-span-4 space-y-6 lg:sticky lg:top-4">
-          {/* ---------------------------------------------------------- */}
-          {/* 1. TOP-RIGHT: CAMPUS COCKPIT (QUICK ACADEMIC SHORTCUTS)   */}
-          {/* ---------------------------------------------------------- */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm space-y-3.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-black">
-                  🎓
-                </div>
-                <div>
-                  <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                    Academic Cockpit
-                  </h2>
-                  <p className="text-[10px] text-slate-400 font-medium">Exams, Attendance & GPA</p>
-                </div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
-                Atria CSE
-              </span>
-            </div>
-
-            <div className="space-y-2 pt-1">
-              <Link
-                to="/my-tab"
-                className="p-2.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 flex items-center justify-between hover:bg-indigo-100/70 dark:hover:bg-indigo-900/40 transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base">📅</span>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      My Tab (Academics & Schedule)
-                    </span>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      IA-2 Theory • CR Lab Slots • Timetable
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs text-indigo-600 dark:text-indigo-400 font-bold">&rarr;</span>
-              </Link>
-
-              <Link
-                to="/gpa-predictor"
-                className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base">🎯</span>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      GPA Predictor
-                    </span>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Estimate semester SGPA
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs text-slate-400 font-bold">&rarr;</span>
-              </Link>
-
-              <Link
-                to="/attendance"
-                className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/60 flex items-center justify-between hover:bg-slate-100 dark:hover:bg-slate-800 transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <span className="text-base">📊</span>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                      Attendance Tracker
-                    </span>
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                      Weekly timetable & records
-                    </p>
-                  </div>
-                </div>
-                <span className="text-xs text-slate-400 font-bold">&rarr;</span>
-              </Link>
-            </div>
-          </div>
-
-          {/* ---------------------------------------------------------- */}
-          {/* 2. BOTTOM-RIGHT: HAPPENING ON CAMPUS (EVENTS & FESTS) */}
-          {/* ---------------------------------------------------------- */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-rose-500/10 dark:bg-rose-500/20 text-rose-500 flex items-center justify-center">
-                  <Calendar size={16} />
-                </div>
-                <div>
-                  <h2 className="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
-                    Happening on Campus
-                  </h2>
-                  <p className="text-[10px] text-slate-400 font-medium">Fests, Tech & Contests</p>
-                </div>
-              </div>
-
-              {events.length > 1 && (
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() =>
-                      setCurrentEventIdx((prev) => (prev > 0 ? prev - 1 : events.length - 1))
-                    }
-                    className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
-                    title="Previous event"
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <span className="text-[10px] font-mono font-bold text-slate-400 px-1">
-                    {(currentEventIdx % events.length) + 1}/{events.length}
-                  </span>
-                  <button
-                    onClick={() =>
-                      setCurrentEventIdx((prev) => (prev + 1) % events.length)
-                    }
-                    className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors"
-                    title="Next event"
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Event Display (Interactive Featured Card) */}
-            {activeEvent ? (
-              <div className="space-y-3">
-                <div className="rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm group">
-                  {/* Event Thumbnail Banner */}
-                  <div className="relative h-32 w-full overflow-hidden bg-slate-800">
-                    <img
-                      src={activeEvent.imageUrl}
-                      alt={activeEvent.title}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-transparent to-black/30" />
-
-                    <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white shadow-sm">
-                        {activeEvent.category}
-                      </span>
-                      {activeEvent.urgency && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-400 text-slate-950">
-                          {activeEvent.urgency}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="absolute bottom-2 left-2.5 text-white">
-                      <span className="text-[10px] font-mono font-bold text-amber-300 block">
-                        {activeEvent.date}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Event Details */}
-                  <div className="p-3.5 space-y-2">
-                    <h3 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1" title={activeEvent.title}>
-                      {activeEvent.title}
-                    </h3>
-
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed font-medium">
-                      {activeEvent.description}
-                    </p>
-
-                    <div className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
-                      <MapPin size={11} className="text-rose-500 shrink-0" />
-                      <span className="truncate">{activeEvent.venue}</span>
-                    </div>
-
-                    {/* Interactive RSVP Action Capsule */}
-                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                      <span className="text-[10px] font-semibold text-slate-400">
-                        👥 <strong className="text-slate-700 dark:text-slate-200">{activeEvent.goingCount || 0}</strong> going
-                      </span>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleRsvp(activeEvent._id, 'interested')}
-                          className={`px-2 py-1 rounded-xl text-[10px] font-semibold transition-colors ${
-                            activeEvent.userRsvp === 'interested'
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                          }`}
-                        >
-                          {activeEvent.userRsvp === 'interested' ? '★ Interested' : '☆ Interested'}
-                        </button>
-
-                        <button
-                          onClick={() => handleRsvp(activeEvent._id, 'going')}
-                          className={`px-2.5 py-1 rounded-xl text-[10px] font-bold transition-all shadow-sm ${
-                            activeEvent.userRsvp === 'going'
-                              ? 'bg-emerald-600 text-white shadow-emerald-500/20'
-                              : 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-500/20'
-                          }`}
-                        >
-                          {activeEvent.userRsvp === 'going' ? '✓ Going' : '+ Going'}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Event Thumb Pills for Easy Switching */}
-                <div className="flex items-center justify-center gap-1.5 pt-1">
-                  {events.map((evt, idx) => (
-                    <button
-                      key={evt._id}
-                      onClick={() => setCurrentEventIdx(idx)}
-                      className={`h-1.5 rounded-full transition-all ${
-                        idx === (currentEventIdx % events.length)
-                          ? 'w-6 bg-rose-500'
-                          : 'w-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300'
-                      }`}
-                      title={evt.title}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-6 text-xs text-slate-400">No events currently scheduled.</div>
-            )}
-          </div>
-
-          {/* ---------------------------------------------------------- */}
-          {/* 3. SAFETY & ANONYMOUS MASK GUARANTEE CARD */}
-          {/* ---------------------------------------------------------- */}
-          <div className="p-4 rounded-3xl bg-gradient-to-br from-indigo-950/40 via-purple-950/20 to-slate-900 border border-indigo-900/40 shadow-sm space-y-2 text-xs">
-            <div className="flex items-center gap-2 text-indigo-400 font-bold">
-              <ShieldCheck size={16} />
-              <span>CampusCircle Mask Shield</span>
-            </div>
-            <p className="text-[11px] text-purple-200/80 leading-relaxed font-medium">
-              Every post, pulse, and poll vote is strictly pseudonymous. Your roll number, USN, and real name are never exposed to faculty or peers.
-            </p>
-          </div>
-        </aside>
       </div>
 
       {/* ============================================================== */}
+      {/* MODAL 0: DETAILED EVENT MODAL (VIEW ALL DETAILS & RSVP)       */}
+      {/* ============================================================== */}
+      {selectedEventModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setSelectedEventModal(null)}
+        >
+          <div
+            className="w-full max-w-xl bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 relative max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Banner with Close Button */}
+            <div className="relative h-44 sm:h-52 w-full bg-slate-900 shrink-0">
+              <img
+                src={selectedEventModal.imageUrl}
+                alt={selectedEventModal.title}
+                className="w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-black/40 to-transparent" />
+              <button
+                type="button"
+                onClick={() => setSelectedEventModal(null)}
+                className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/90 transition-colors"
+              >
+                <X size={16} />
+              </button>
+              <div className="absolute bottom-3 left-4 right-4">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-rose-600 text-white mr-2">
+                  {selectedEventModal.category}
+                </span>
+                <span className="text-xs font-mono font-bold text-amber-300">
+                  {selectedEventModal.date}
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-white mt-1 leading-snug">
+                  {selectedEventModal.title}
+                </h2>
+              </div>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 text-xs">
+              <div>
+                <h4 className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Event Overview & Agenda
+                </h4>
+                <p className="text-slate-700 dark:text-slate-300 leading-relaxed font-medium">
+                  {selectedEventModal.description}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Location / Venue</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-xs flex items-center gap-1 mt-0.5">
+                    <MapPin size={12} className="text-rose-500" />
+                    {selectedEventModal.venue || selectedEventModal.location || 'Campus'}
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
+                  <span className="text-[10px] text-slate-400 block font-semibold">Organized By</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 text-xs mt-0.5 block truncate">
+                    {selectedEventModal.groupName || selectedEventModal.organizer || 'Student Council'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Row */}
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 gap-2">
+                <span className="text-xs text-slate-500">
+                  👥 <strong>{selectedEventModal.goingCount || 0}</strong> students going
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleRsvp(selectedEventModal._id, 'going')}
+                    className={'px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ' + (
+                      selectedEventModal.userRsvp === 'going'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-rose-500 hover:bg-rose-600 text-white'
+                    )}
+                  >
+                    {selectedEventModal.userRsvp === 'going' ? '✓ Registered / Going' : 'RSVP Going'}
+                  </button>
+                  {selectedEventModal.linkUrl && (
+                    <a
+                      href={selectedEventModal.linkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs"
+                    >
+                      <span>Register Link</span>
+                      <ArrowRight size={13} />
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* More Campus Events List */}
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  More Campus Events ({events.length})
+                </span>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {events.filter(e => e._id !== selectedEventModal._id).map((otherEvt) => (
+                    <div
+                      key={otherEvt._id}
+                      onClick={() => setSelectedEventModal(otherEvt)}
+                      className="p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between cursor-pointer transition-colors"
+                    >
+                      <div className="min-w-0 pr-2">
+                        <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{otherEvt.title}</p>
+                        <p className="text-[10px] text-slate-400 font-mono">{otherEvt.date}</p>
+                      </div>
+                      <span className="text-[10px] text-indigo-600 font-bold shrink-0">View &rarr;</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+            {/* ============================================================== */}
       {/* MODAL 1: AUTHENTIC INSTAGRAM / FACEBOOK FULLSCREEN STORY VIEWER */}
       {/* ============================================================== */}
       {currentStoryPulse && (

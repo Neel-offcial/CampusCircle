@@ -12,6 +12,17 @@ import {
 import api from '../services/api';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 
+const SHORT_COURSE_NAMES = {
+  'BAICB501': 'AI & Applications',
+  'BCNSB502': 'Networks & Security',
+  'BIDAB503': 'Data Analytics',
+  'BSTQAB515A': 'Testing & QA',
+  'BSTQB515A': 'Testing & QA',
+  'BEFMK506': 'Economics & Mgmt',
+  'BRMIK504': 'Research & IPR',
+  'BRALB507': 'React & Node Lab'
+};
+
 export default function GpaPredictorPage() {
   const [courses, setCourses] = useState([]);
   const [pastSemesters, setPastSemesters] = useState([
@@ -364,31 +375,21 @@ export default function GpaPredictorPage() {
 
         <table className="w-full text-left border-collapse text-xs">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              <th className="py-2 px-2">Code</th>
-              <th className="py-2 px-1.5 text-center">Cr</th>
-              <th className="py-2 px-1.5 text-center bg-blue-50/50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-300 rounded-t-lg">
-                IA-1 (Portal)
-              </th>
-              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-lg">
-                IA-2 (What-If)
-              </th>
-              <th className="py-2 px-1.5 text-center">IA / 30</th>
-              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300">
-                Assign / 20
-              </th>
-              <th className="py-2 px-1.5 text-center bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200">
-                🔒 CIE / 50
-              </th>
-              <th className="py-2 px-1.5 text-center bg-amber-50/50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 rounded-t-lg">
-                SEE / 50
-              </th>
-              <th className="py-2 px-1.5 text-center">Total / 100</th>
-              <th className="py-2 px-1.5 text-center">Grade</th>
-              <th className="py-2 px-2 text-left">Target SEE</th>
+            <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              <th className="py-2.5 px-3">Subject</th>
+              <th className="py-2.5 px-2 text-center">Cr</th>
+              <th className="py-2.5 px-2 text-center">IA-1</th>
+              <th className="py-2.5 px-2 text-center">IA-2</th>
+              <th className="py-2.5 px-2 text-center">IA / 30</th>
+              <th className="py-2.5 px-2 text-center">Assign / 20</th>
+              <th className="py-2.5 px-2 text-center">CIE / 50</th>
+              <th className="py-2.5 px-2 text-center">SEE / 50</th>
+              <th className="py-2.5 px-2 text-center">Total / 100</th>
+              <th className="py-2.5 px-2 text-center">Grade</th>
+              <th className="py-2.5 px-3 text-left">Target SEE</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {courses.map((course, idx) => {
               const pred = analysis?.subjects?.[idx];
               const rawIa1 = course.ia1;
@@ -410,34 +411,39 @@ export default function GpaPredictorPage() {
               const scaledIa = ((effectiveIa1 + effectiveIa2) / 4).toFixed(1);
 
               return (
-                <tr key={course.code} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
-                  {/* Subject Code Only (No long name) */}
-                  <td className="py-2 px-2 whitespace-nowrap">
-                    <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-1.5 py-0.5 rounded border border-indigo-200/50 dark:border-indigo-800 text-[11px]">
-                      {course.code}
-                    </span>
+                <tr key={course.code} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
+                  {/* Short Subject Name & Subtle Code */}
+                  <td className="py-2.5 px-3 whitespace-nowrap">
+                    <div className="flex flex-col">
+                      <span className="font-bold text-slate-900 dark:text-slate-100 text-xs">
+                        {SHORT_COURSE_NAMES[course.code] || course.name?.split(' ').slice(0, 3).join(' ') || course.code}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {course.code}
+                      </span>
+                    </div>
                   </td>
 
                   {/* Credits */}
-                  <td className="py-2 px-1.5 text-center font-bold text-slate-600 dark:text-slate-400">
+                  <td className="py-2.5 px-2 text-center font-semibold text-slate-600 dark:text-slate-400">
                     {course.credits}
                   </td>
 
                   {/* IA-1: Portal Locked */}
-                  <td className="py-2 px-1.5 text-center bg-blue-50/30 dark:bg-blue-950/20">
+                  <td className="py-2.5 px-2 text-center">
                     {ia1Display !== null ? (
-                      <span className="font-mono font-black text-blue-900 dark:text-blue-200 text-xs px-2 py-0.5 rounded-lg bg-blue-100/80 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 inline-block">
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 inline-block">
                         {ia1Display}
                       </span>
                     ) : (
-                      <span className="font-semibold text-slate-400 dark:text-slate-500 text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 inline-block" title="Unreleased on portal">
+                      <span className="font-medium text-slate-400 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 inline-block" title="Unreleased on portal">
                         Pending
                       </span>
                     )}
                   </td>
 
-                  {/* IA-2: What-If Editable */}
-                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                  {/* IA-2: Editable */}
+                  <td className="py-2.5 px-2 text-center">
                     <input
                       type="number"
                       min="0"
@@ -445,17 +451,17 @@ export default function GpaPredictorPage() {
                       placeholder="44"
                       value={ia2Val}
                       onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value === '' ? null : e.target.value)}
-                      className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-12 px-1.5 py-0.5 text-center rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-colors"
                     />
                   </td>
 
                   {/* Scaled IA / 30 */}
-                  <td className="py-2 px-1.5 text-center font-mono font-bold text-slate-600 dark:text-slate-300 text-xs">
+                  <td className="py-2.5 px-2 text-center font-mono font-semibold text-slate-600 dark:text-slate-400 text-xs">
                     {scaledIa}
                   </td>
 
                   {/* Assignment / 20 */}
-                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                  <td className="py-2.5 px-2 text-center">
                     <input
                       type="number"
                       min="0"
@@ -463,20 +469,20 @@ export default function GpaPredictorPage() {
                       placeholder="18"
                       value={assignVal}
                       onChange={(e) => handleCourseChange(idx, 'assignment', e.target.value === '' ? null : e.target.value)}
-                      className="w-11 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-bold text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-12 px-1.5 py-0.5 text-center rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-colors"
                     />
                   </td>
 
-                  {/* Total CIE / 50 (Locked Auto) */}
-                  <td className="py-2 px-1.5 text-center bg-slate-50/80 dark:bg-slate-800/60">
-                    <span className="px-2 py-0.5 rounded-lg bg-indigo-100/80 dark:bg-indigo-950/80 border border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-black text-xs inline-flex items-center gap-1">
-                      <Lock size={9} className="text-indigo-500" />
+                  {/* Total CIE / 50 (Locked) */}
+                  <td className="py-2.5 px-2 text-center">
+                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold text-xs inline-flex items-center gap-1">
+                      <Lock size={9} className="text-slate-400" />
                       {pred ? pred.totalCie : 42}
                     </span>
                   </td>
 
-                  {/* Estimated SEE / 50 (What-If Editable) */}
-                  <td className="py-2 px-1.5 text-center bg-amber-50/30 dark:bg-amber-950/20">
+                  {/* Estimated SEE / 50 */}
+                  <td className="py-2.5 px-2 text-center">
                     <input
                       type="number"
                       min="0"
@@ -484,19 +490,19 @@ export default function GpaPredictorPage() {
                       placeholder="40"
                       value={projSeeVal}
                       onChange={(e) => handleCourseChange(idx, 'projectedSee', e.target.value === '' ? null : e.target.value)}
-                      className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      className="w-12 px-1.5 py-0.5 text-center rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 transition-colors"
                     />
                   </td>
 
                   {/* Total / 100 */}
-                  <td className="py-2 px-1.5 text-center font-mono font-black text-slate-900 dark:text-white text-xs">
+                  <td className="py-2.5 px-2 text-center font-mono font-bold text-slate-900 dark:text-white text-xs">
                     {pred ? pred.finalProjectedTotal : 82}
                   </td>
 
                   {/* Grade */}
-                  <td className="py-2 px-1.5 text-center">
+                  <td className="py-2.5 px-2 text-center">
                     <span
-                      className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-black ${
+                      className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold ${
                         pred?.gradeLabel === 'O'
                           ? 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
                           : pred?.gradeLabel === 'A+'
@@ -515,8 +521,8 @@ export default function GpaPredictorPage() {
                   </td>
 
                   {/* Target SEE */}
-                  <td className="py-2 px-2 text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                    <span className="font-bold text-emerald-600">A+:</span> {pred?.seeRequirement?.gradeAplus?.message || '38/50'}
+                  <td className="py-2.5 px-3 text-[10px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <span className="font-semibold text-emerald-600 dark:text-emerald-400">A+:</span> {pred?.seeRequirement?.gradeAplus?.message || '38/50'}
                   </td>
                 </tr>
               );
