@@ -63,20 +63,30 @@ export default function GpaPredictorPage() {
       const credits = Number(c.credits) || 3;
       totalCurrentCredits += credits;
 
-      const ia1 = Number(c.ia1 !== undefined ? c.ia1 : 0);
-      const ia2 = Number(c.ia2 !== undefined ? c.ia2 : 44);
+      // Handle null unreleased marks gracefully
+      const rawIa1 = c.ia1;
+      const isIa1Null = rawIa1 === null || rawIa1 === undefined;
+      const effectiveIa1 = isIa1Null
+        ? Number(c.projectedIa1 !== undefined && c.projectedIa1 !== null ? c.projectedIa1 : 42)
+        : Number(rawIa1);
+
+      const rawIa2 = c.ia2;
+      const isIa2Null = rawIa2 === null || rawIa2 === undefined;
+      const effectiveIa2 = isIa2Null ? 44 : Number(rawIa2);
 
       // (IA1 + IA2) / 4 scales max 120 marks to 30 marks
-      const scaledTestMarks = Number(((ia1 + ia2) / 4).toFixed(2));
+      const scaledTestMarks = Number(((effectiveIa1 + effectiveIa2) / 4).toFixed(2));
 
       // Assignment marks out of 20
-      const assignmentMarks = Math.min(Math.max(Number(c.assignment !== undefined ? c.assignment : 18), 0), 20);
+      const rawAssign = c.assignment;
+      const isAssignNull = rawAssign === null || rawAssign === undefined;
+      const assignmentMarks = isAssignNull ? 18 : Math.min(Math.max(Number(rawAssign), 0), 20);
 
       // Total Internal (CIE) out of 50 marks (LOCKED & AUTO-COMPUTED)
       const totalCie = Number(Math.min(scaledTestMarks + assignmentMarks, 50).toFixed(1));
 
       // Estimated SEE marks out of 50
-      const userProjectedSee = Math.min(Math.max(Number(c.projectedSee !== undefined ? c.projectedSee : 40), 0), 50);
+      const userProjectedSee = Math.min(Math.max(Number(c.projectedSee !== undefined && c.projectedSee !== null ? c.projectedSee : 40), 0), 50);
 
       // Total Course Score out of 100 = CIE (50) + SEE (50)
       const finalProjectedTotal = Number(Math.min(totalCie + userProjectedSee, 100).toFixed(1));
@@ -175,7 +185,8 @@ export default function GpaPredictorPage() {
 
   const handleCourseChange = (idx, field, value) => {
     const updated = [...courses];
-    updated[idx] = { ...updated[idx], [field]: Number(value) || 0 };
+    const parsedVal = value === '' || value === null ? null : Number(value);
+    updated[idx] = { ...updated[idx], [field]: parsedVal };
     setCourses(updated);
     recalculateLocally(updated, pastSemesters);
   };
@@ -380,12 +391,23 @@ export default function GpaPredictorPage() {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {courses.map((course, idx) => {
               const pred = analysis?.subjects?.[idx];
-              const ia1Val = course.ia1 !== undefined ? course.ia1 : 0;
-              const ia2Val = course.ia2 !== undefined ? course.ia2 : 44;
-              const assignVal = course.assignment !== undefined ? course.assignment : 18;
-              const projSeeVal = course.projectedSee !== undefined ? course.projectedSee : 40;
+              const rawIa1 = course.ia1;
+              const isIa1Null = rawIa1 === null || rawIa1 === undefined;
+              const ia1Display = !isIa1Null ? rawIa1 : null;
 
-              const scaledIa = ((Number(ia1Val) + Number(ia2Val)) / 4).toFixed(1);
+              const rawIa2 = course.ia2;
+              const isIa2Null = rawIa2 === null || rawIa2 === undefined;
+              const ia2Val = !isIa2Null ? rawIa2 : '';
+
+              const rawAssign = course.assignment;
+              const isAssignNull = rawAssign === null || rawAssign === undefined;
+              const assignVal = !isAssignNull ? rawAssign : '';
+
+              const projSeeVal = course.projectedSee !== undefined && course.projectedSee !== null ? course.projectedSee : 40;
+
+              const effectiveIa1 = !isIa1Null ? Number(rawIa1) : 42;
+              const effectiveIa2 = !isIa2Null ? Number(rawIa2) : 44;
+              const scaledIa = ((effectiveIa1 + effectiveIa2) / 4).toFixed(1);
 
               return (
                 <tr key={course.code} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition-colors">
@@ -403,9 +425,15 @@ export default function GpaPredictorPage() {
 
                   {/* IA-1: Portal Locked */}
                   <td className="py-2 px-1.5 text-center bg-blue-50/30 dark:bg-blue-950/20">
-                    <span className="font-mono font-black text-blue-900 dark:text-blue-200 text-xs px-2 py-0.5 rounded-lg bg-blue-100/80 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 inline-block">
-                      {ia1Val}
-                    </span>
+                    {ia1Display !== null ? (
+                      <span className="font-mono font-black text-blue-900 dark:text-blue-200 text-xs px-2 py-0.5 rounded-lg bg-blue-100/80 dark:bg-blue-950/80 border border-blue-200 dark:border-blue-800 inline-block">
+                        {ia1Display}
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-slate-400 dark:text-slate-500 text-[10px] px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 inline-block" title="Unreleased on portal">
+                        Pending
+                      </span>
+                    )}
                   </td>
 
                   {/* IA-2: What-If Editable */}
@@ -414,8 +442,9 @@ export default function GpaPredictorPage() {
                       type="number"
                       min="0"
                       max="60"
+                      placeholder="44"
                       value={ia2Val}
-                      onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value)}
+                      onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value === '' ? null : e.target.value)}
                       className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
                     />
                   </td>
@@ -431,8 +460,9 @@ export default function GpaPredictorPage() {
                       type="number"
                       min="0"
                       max="20"
+                      placeholder="18"
                       value={assignVal}
-                      onChange={(e) => handleCourseChange(idx, 'assignment', e.target.value)}
+                      onChange={(e) => handleCourseChange(idx, 'assignment', e.target.value === '' ? null : e.target.value)}
                       className="w-11 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-bold text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
                     />
                   </td>
@@ -451,8 +481,9 @@ export default function GpaPredictorPage() {
                       type="number"
                       min="0"
                       max="50"
+                      placeholder="40"
                       value={projSeeVal}
-                      onChange={(e) => handleCourseChange(idx, 'projectedSee', e.target.value)}
+                      onChange={(e) => handleCourseChange(idx, 'projectedSee', e.target.value === '' ? null : e.target.value)}
                       className="w-12 px-1 py-0.5 text-center rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-dashed border-amber-400 dark:border-amber-500 font-black text-amber-950 dark:text-amber-100 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
                     />
                   </td>

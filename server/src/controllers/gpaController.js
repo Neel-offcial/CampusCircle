@@ -37,7 +37,7 @@ export const DEFAULT_COURSES = [
     projectedSee: 44
   },
   {
-    code: 'BSTQB515A',
+    code: 'BSTQAB515A',
     name: 'Software Testing and Quality Assurance',
     credits: 3,
     maxIa: 60,
@@ -54,16 +54,16 @@ export const DEFAULT_COURSES = [
     projectedSee: 45
   },
   {
-    code: 'BAINB501',
+    code: 'BAICB501',
     name: 'Artificial Intelligence Concepts and Practice',
     credits: 4,
     maxIa: 60,
-    ia1: 0,
-    ia1IsSynced: true,
+    ia1: null,
+    ia1IsSynced: false,
     attendancePct: 72,
     conducted: 25,
     present: 18,
-    finalIa: 0,
+    finalIa: null,
     ia2: 42,
     ia2IsSynced: false,
     assignment: 18,
@@ -71,16 +71,33 @@ export const DEFAULT_COURSES = [
     projectedSee: 38
   },
   {
+    code: 'BEFMK506',
+    name: 'Economics and Financial Management',
+    credits: 3,
+    maxIa: 60,
+    ia1: null,
+    ia1IsSynced: false,
+    attendancePct: 75,
+    conducted: 8,
+    present: 6,
+    finalIa: null,
+    ia2: 45,
+    ia2IsSynced: false,
+    assignment: 18,
+    assignmentIsSynced: false,
+    projectedSee: 40
+  },
+  {
     code: 'BRMIK504',
     name: 'Research Methodology and IPR',
     credits: 2,
     maxIa: 60,
-    ia1: 0,
-    ia1IsSynced: true,
+    ia1: null,
+    ia1IsSynced: false,
     attendancePct: 100,
     conducted: 0,
     present: 0,
-    finalIa: 0,
+    finalIa: null,
     ia2: 44,
     ia2IsSynced: false,
     assignment: 18,
@@ -89,15 +106,15 @@ export const DEFAULT_COURSES = [
   },
   {
     code: 'BRALB507',
-    name: 'React Lab',
+    name: 'React and Node JS Lab',
     credits: 2,
     maxIa: 50,
-    ia1: 25,
+    ia1: null,
     ia1IsSynced: false,
     attendancePct: 64,
     conducted: 11,
     present: 7,
-    finalIa: 0,
+    finalIa: null,
     ia2: 25,
     ia2IsSynced: false,
     assignment: 20,
@@ -109,12 +126,12 @@ export const DEFAULT_COURSES = [
     name: 'Societal Impact Project III',
     credits: 2,
     maxIa: 50,
-    ia1: 25,
+    ia1: null,
     ia1IsSynced: false,
     attendancePct: 100,
     conducted: 0,
     present: 0,
-    finalIa: 0,
+    finalIa: null,
     ia2: 25,
     ia2IsSynced: false,
     assignment: 20,
@@ -190,28 +207,126 @@ export async function saveGpaProfile(req, res) {
   }
 }
 
+function normalizeStr(str) {
+  return String(str || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 /**
- * Helper to apply scraped portal data to GPA profile
+ * Robust order-independent matcher: matches course against portal scraped subjects
+ * using exact code, known aliases, numeric code tokens, and course title keywords.
+ */
+export function matchPortalSubject(course, portalSubjects) {
+  if (!portalSubjects || !Array.isArray(portalSubjects) || portalSubjects.length === 0) return null;
+
+  const targetCode = normalizeStr(course.code);
+
+  // 1. Exact normalized code match
+  let found = portalSubjects.find(p => normalizeStr(p.code) === targetCode);
+  if (found) return found;
+
+  // 2. Known code aliases
+  const ALIAS_MAP = {
+    'bainb501': 'baicb501',
+    'baicb501': 'baicb501',
+    'baic501': 'baicb501',
+    'bstqb515a': 'bstqab515a',
+    'bstqab515a': 'bstqab515a',
+    'bstq515a': 'bstqab515a',
+    'bcnsb502': 'bcnsb502',
+    'bcns502': 'bcnsb502',
+    'bidab503': 'bidab503',
+    'bida503': 'bidab503',
+    'befmk506': 'befmk506',
+    'befm506': 'befmk506',
+    'brmik504': 'brmik504',
+    'brmi504': 'brmik504',
+    'bralb507': 'bralb507',
+    'bral507': 'bralb507',
+    'bsipk588': 'bsipk588'
+  };
+
+  const canonicalTarget = ALIAS_MAP[targetCode] || targetCode;
+  found = portalSubjects.find(p => {
+    const pCodeNorm = normalizeStr(p.code);
+    const canonicalPortal = ALIAS_MAP[pCodeNorm] || pCodeNorm;
+    return canonicalPortal === canonicalTarget;
+  });
+  if (found) return found;
+
+  // 3. Numeric code matching (e.g. 501, 502, 503, 504, 506, 507, 515, 588)
+  const numMatch = targetCode.match(/\d{3}/);
+  if (numMatch) {
+    const num = numMatch[0];
+    const isLab = targetCode.includes('lab') || targetCode.endsWith('l') || (course.name || '').toLowerCase().includes('lab');
+    found = portalSubjects.find(p => {
+      const pNorm = normalizeStr(p.code);
+      const pIsLab = pNorm.includes('lab') || pNorm.endsWith('l') || (p.name || '').toLowerCase().includes('lab');
+      return pNorm.includes(num) && isLab === pIsLab;
+    });
+    if (found) return found;
+  }
+
+  // 4. Keyword fuzzy match in course title
+  const cleanTokens = (course.name || '')
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(w => w.length > 3 && !['concepts', 'practice', 'science', 'engineering', 'with', 'intro'].includes(w));
+
+  if (cleanTokens.length > 0) {
+    found = portalSubjects.find(p => {
+      const pName = (p.name || '').toLowerCase();
+      return cleanTokens.some(tok => pName.includes(tok));
+    });
+    if (found) return found;
+  }
+
+  return null;
+}
+
+/**
+ * Helper to apply scraped portal data to GPA profile (Order-Independent & Strict Null Handling)
  */
 export function applyPortalDataToGpa(userId, portalData) {
   let coursesToSave = [...DEFAULT_COURSES];
 
-  if (portalData?.theory && Array.isArray(portalData.theory)) {
+  const allPortalSubjects = [
+    ...(Array.isArray(portalData?.theory) ? portalData.theory : []),
+    ...(Array.isArray(portalData?.laboratory) ? portalData.laboratory : []),
+    ...(Array.isArray(portalData?.electives) ? portalData.electives : [])
+  ];
+
+  if (allPortalSubjects.length > 0) {
     coursesToSave = coursesToSave.map(c => {
-      const match = portalData.theory.find(t => t.code === c.code || t.code?.startsWith(c.code.slice(0, 5)));
+      const match = matchPortalSubject(c, allPortalSubjects);
       if (match) {
+        // If not available in portal, strictly treat as null
+        const portalIa1 = match.ia1 !== undefined && match.ia1 !== null ? match.ia1 : null;
+        const portalIa2 = match.ia2 !== undefined && match.ia2 !== null ? match.ia2 : null;
+        const portalAssign = match.assignment !== undefined && match.assignment !== null ? match.assignment : null;
+        const portalFinalIa = match.finalIa !== undefined && match.finalIa !== null ? match.finalIa : null;
+        const portalPct = match.percentage !== undefined && match.percentage !== null ? match.percentage : null;
+
         return {
           ...c,
           maxIa: match.maxIa || c.maxIa || 60,
-          ia1: match.ia1 !== null && match.ia1 !== undefined ? match.ia1 : c.ia1,
-          ia1IsSynced: match.ia1 !== null && match.ia1 !== undefined,
-          attendancePct: match.percentage || c.attendancePct,
-          conducted: match.conducted || c.conducted,
-          present: match.present || c.present,
-          finalIa: match.finalIa !== null ? match.finalIa : c.finalIa
+          ia1: portalIa1,
+          ia1IsSynced: portalIa1 !== null,
+          ia2: portalIa2 !== null ? portalIa2 : c.ia2,
+          ia2IsSynced: portalIa2 !== null,
+          assignment: portalAssign !== null ? portalAssign : c.assignment,
+          assignmentIsSynced: portalAssign !== null,
+          attendancePct: portalPct !== null ? portalPct : c.attendancePct,
+          conducted: match.conducted || 0,
+          present: match.present || 0,
+          finalIa: portalFinalIa,
+          isSyncedFromPortal: true
         };
       }
-      return c;
+      return {
+        ...c,
+        ia1: null,
+        ia1IsSynced: false
+      };
     });
   }
 
@@ -268,8 +383,20 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
     totalCurrentCredits += credits;
 
     const maxIa = Number(course.maxIa) || 60;
-    const ia1 = Number(course.ia1 !== undefined ? course.ia1 : 0);
-    const ia2 = Number(course.ia2 !== undefined ? course.ia2 : (maxIa === 40 ? 30 : 44));
+
+    // Check for null portal values
+    const rawIa1 = course.ia1;
+    const isIa1Null = rawIa1 === null || rawIa1 === undefined;
+
+    // For calculation: if IA1 is unreleased (null), use user's what-if or fallback to 42
+    // so pending status doesn't artificially crash their GPA projection to 0.0 (Fail)
+    const effectiveIa1 = isIa1Null
+      ? Number(course.projectedIa1 !== undefined && course.projectedIa1 !== null ? course.projectedIa1 : 42)
+      : Number(rawIa1);
+
+    const rawIa2 = course.ia2;
+    const isIa2Null = rawIa2 === null || rawIa2 === undefined;
+    const effectiveIa2 = isIa2Null ? (maxIa === 40 ? 30 : 44) : Number(rawIa2);
 
     // EXACT FORMULA:
     // IA 1 and IA 2 are conducted for 60 marks each.
@@ -278,16 +405,18 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
     // General: ((IA1 + IA2) / (2 * maxIa)) * 30
     let scaledTestMarks;
     if (maxIa === 60) {
-      scaledTestMarks = (ia1 + ia2) / 4;
+      scaledTestMarks = (effectiveIa1 + effectiveIa2) / 4;
     } else {
-      scaledTestMarks = ((ia1 + ia2) / (2 * maxIa)) * 30;
+      scaledTestMarks = ((effectiveIa1 + effectiveIa2) / (2 * maxIa)) * 30;
     }
     scaledTestMarks = Number(scaledTestMarks.toFixed(2));
 
-    const assignmentMarks = Math.min(Math.max(Number(course.assignment !== undefined ? course.assignment : 18), 0), 20);
+    const rawAssign = course.assignment;
+    const isAssignNull = rawAssign === null || rawAssign === undefined;
+    const effectiveAssignment = isAssignNull ? 18 : Math.min(Math.max(Number(rawAssign), 0), 20);
 
     // Total Internal (CIE) out of 50 marks (COMPUTED, NEVER USER-EDITABLE)
-    const totalCie = Number(Math.min(scaledTestMarks + assignmentMarks, 50).toFixed(1));
+    const totalCie = Number(Math.min(scaledTestMarks + effectiveAssignment, 50).toFixed(1));
 
     // Target Grades calculation (Total course score out of 100 = CIE 50 + SEE 50):
     // Passing min SEE is 18/50 (36%)
@@ -299,7 +428,7 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
     };
 
     // User's Estimated SEE (out of 50): default to course.projectedSee if provided
-    const userProjectedSee = course.projectedSee !== undefined ? Math.min(Math.max(Number(course.projectedSee), 0), 50) : 40;
+    const userProjectedSee = course.projectedSee !== undefined && course.projectedSee !== null ? Math.min(Math.max(Number(course.projectedSee), 0), 50) : 40;
     const finalProjectedTotal = Number(Math.min(totalCie + userProjectedSee, 100).toFixed(1));
 
     let projectedGradePoint = 10;
@@ -334,13 +463,16 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
       name: course.name,
       credits,
       maxIa,
-      ia1,
-      ia1IsSynced: course.ia1IsSynced ?? true,
-      ia2,
+      ia1: rawIa1, // preserves exact portal value: null or number
+      ia1IsPending: isIa1Null,
+      ia1IsSynced: course.ia1IsSynced ?? false,
+      ia2: rawIa2,
+      ia2IsPending: isIa2Null,
       ia2IsSynced: course.ia2IsSynced ?? false,
-      attendancePct: course.attendancePct || 80,
+      attendancePct: course.attendancePct !== null && course.attendancePct !== undefined ? course.attendancePct : null,
       scaledTestMarks,
-      assignmentMarks,
+      assignmentMarks: effectiveAssignment,
+      assignmentIsPending: isAssignNull,
       assignmentIsSynced: course.assignmentIsSynced ?? false,
       totalCie,
       userProjectedSee,

@@ -169,20 +169,31 @@ export async function fetchAtriaPortalRecords(username, password) {
     const findCol = (...names) => headers.findIndex(h => names.some(n => h.includes(n)));
 
     const colIdx = {
-      name: findCol('subject name', 'course', 'subject'),
-      code: findCol('subject code', 'code'),
-      conducted: findCol('conducted'),
-      present: findCol('present'),
+      name: findCol('course title', 'subject title', 'subject name', 'course name', 'course', 'subject'),
+      code: findCol('course code', 'subject code', 'sub code', 'subcode', 'code'),
+      conducted: findCol('conducted', 'total classes', 'held', 'total'),
+      present: findCol('attended', 'present'),
       absent: findCol('absent'),
-      percentage: findCol('%', 'percentage'),
-      maxIa: findCol('max ia'),
-      ia1: findCol('ia1', 'ia-1', 'ia 1'),
-      ia2: findCol('ia2', 'ia-2', 'ia 2'),
-      finalIa: findCol('final ia', 'final'),
-      assignment: findCol('assignment', 'performance')
+      percentage: findCol('attendance %', 'percentage', 'att %', '%'),
+      maxIa: findCol('max ia', 'max marks', 'max cie', 'max'),
+      ia1: findCol('ia1', 'ia-1', 'ia 1', 'cie1', 'cie-1', 'cie 1', 'test 1', 'test-1', 't1', 'internal 1'),
+      ia2: findCol('ia2', 'ia-2', 'ia 2', 'cie2', 'cie-2', 'cie 2', 'test 2', 'test-2', 't2', 'internal 2'),
+      finalIa: findCol('final ia', 'scaled ia', 'average ia', 'avg ia', 'final cie', 'cie marks', 'final'),
+      assignment: findCol('assignment', 'activity', 'quiz', 'performance', 'assign')
     };
 
     if (colIdx.code === -1 && colIdx.name === -1) return;
+
+    // Helper to strictly parse numbers or preserve null for unreleased / empty values
+    const parseMarkOrNull = (raw) => {
+      if (raw === undefined || raw === null) return null;
+      const str = String(raw).trim();
+      if (str === '' || str === '-' || str === '--' || str.toLowerCase() === 'na' || str.toLowerCase() === 'null') {
+        return null;
+      }
+      const val = Number(str);
+      return Number.isNaN(val) ? null : val;
+    };
 
     // Parse Body Rows
     table.find('tr').each((rowIdx, rowEl) => {
@@ -193,10 +204,13 @@ export async function fetchAtriaPortalRecords(username, password) {
 
       const getVal = (idx) => idx !== -1 && cells.eq(idx).length ? cells.eq(idx).text().trim() : '';
 
-      const code = getVal(colIdx.code);
-      const name = getVal(colIdx.name) || code;
+      const rawCode = getVal(colIdx.code);
+      const rawName = getVal(colIdx.name) || rawCode;
 
-      if (!code && !name) return;
+      if (!rawCode && !rawName) return;
+
+      const code = rawCode.toUpperCase().replace(/\s+/g, '');
+      const name = rawName.trim();
 
       const conducted = Number(getVal(colIdx.conducted)) || 0;
       const present = Number(getVal(colIdx.present)) || 0;
@@ -211,10 +225,10 @@ export async function fetchAtriaPortalRecords(username, password) {
       }
 
       const maxIa = Number(getVal(colIdx.maxIa)) || 60;
-      const ia1Raw = getVal(colIdx.ia1);
-      const ia2Raw = getVal(colIdx.ia2);
-      const finalIaRaw = getVal(colIdx.finalIa);
-      const assignRaw = getVal(colIdx.assignment);
+      const ia1Val = parseMarkOrNull(getVal(colIdx.ia1));
+      const ia2Val = parseMarkOrNull(getVal(colIdx.ia2));
+      const finalIaVal = parseMarkOrNull(getVal(colIdx.finalIa));
+      const assignVal = parseMarkOrNull(getVal(colIdx.assignment));
 
       const parsedSubject = {
         code: code || 'SUB001',
@@ -225,13 +239,13 @@ export async function fetchAtriaPortalRecords(username, password) {
         percentage: pct,
         section,
         maxIa,
-        ia1: ia1Raw !== '' ? Number(ia1Raw) : 0,
-        ia1IsSynced: ia1Raw !== '',
-        ia2: ia2Raw !== '' ? Number(ia2Raw) : null,
-        ia2IsSynced: ia2Raw !== '',
-        finalIa: finalIaRaw !== '' ? Number(finalIaRaw) : null,
-        assignment: assignRaw !== '' ? Number(assignRaw) : 18,
-        assignmentIsSynced: assignRaw !== '',
+        ia1: ia1Val,
+        ia1IsSynced: ia1Val !== null,
+        ia2: ia2Val,
+        ia2IsSynced: ia2Val !== null,
+        finalIa: finalIaVal,
+        assignment: assignVal,
+        assignmentIsSynced: assignVal !== null,
         isSyncedFromPortal: true
       };
 
