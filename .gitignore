@@ -31,3 +31,4 @@ server/uploads/*
 !server/uploads/cse-sem5-class-timetable-2026-27.pdf
 !server/uploads/vtu-academic-calendar-2026-27.pdf
 !server/uploads/.gitkeep
+.neon

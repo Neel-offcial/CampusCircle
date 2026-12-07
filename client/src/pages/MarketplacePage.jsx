@@ -23,7 +23,7 @@ import {
   Eye,
   Filter
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function MarketplacePage() {
@@ -271,7 +271,7 @@ export default function MarketplacePage() {
                 {item.imageUrl ? (
                   <div className="relative h-44 w-full overflow-hidden bg-slate-800">
                     <img
-                      src={item.imageUrl}
+                      src={resolveAssetUrl(item.imageUrl)}
                       alt={item.title}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />

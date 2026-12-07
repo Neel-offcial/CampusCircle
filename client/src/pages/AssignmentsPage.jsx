@@ -14,7 +14,7 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 
 export default function AssignmentsPage() {
   const [assignments, setAssignments] = useState([]);
@@ -233,7 +233,7 @@ export default function AssignmentsPage() {
 
                 <div className="flex items-center gap-2.5 self-end sm:self-center flex-shrink-0">
                   <a
-                    href={item.fileUrl}
+                    href={resolveAssetUrl(item.fileUrl)}
                     download={item.fileName}
                     target="_blank"
                     rel="noopener noreferrer"

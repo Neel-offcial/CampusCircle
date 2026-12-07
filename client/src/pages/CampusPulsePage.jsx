@@ -21,7 +21,7 @@ import {
   Sparkles,
   Smile
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 const PERSONA_PRESETS = [
@@ -550,7 +550,7 @@ export default function CampusPulsePage() {
                 {post.imageUrl && (
                   <div className="w-full bg-slate-950 overflow-hidden max-h-[460px] flex items-center justify-center">
                     <img
-                      src={post.imageUrl}
+                      src={resolveAssetUrl(post.imageUrl)}
                       alt="Post content"
                       className="w-full h-full object-cover max-h-[460px]"
                     />

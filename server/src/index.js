@@ -7,6 +7,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 
 import { CONFIG } from './config/index.js';
+import { db } from './db/db.js';
 import { setupSocket } from './socket/index.js';
 import { seedDatabase } from './seed.js';
 
@@ -91,6 +92,7 @@ app.get('/api/health', (req, res) => {
     status: 'online',
     platform: 'CampusCircle API',
     version: '1.0.0',
+    database: db.isPostgres ? 'neon-postgres' : 'local-json',
     timestamp: new Date().toISOString()
   });
 });
@@ -115,14 +117,24 @@ if (fs.existsSync(clientDist)) {
   });
 }
 
-// Seed sample data if database is fresh
-seedDatabase();
+// Initialize database, seed sample data if fresh, then start Server
+async function startServer() {
+  try {
+    await db.init();
+    await seedDatabase();
 
-// Start Server
-server.listen(CONFIG.PORT, () => {
-  console.log(`======================================================`);
-  console.log(`🚀 CampusCircle Server running on http://localhost:${CONFIG.PORT}`);
-  console.log(`📡 Socket.IO real-time engine activated`);
-  console.log(`📁 Upload storage initialized at ${CONFIG.UPLOAD_DIR}`);
-  console.log(`======================================================`);
-});
+    server.listen(CONFIG.PORT, () => {
+      console.log(`======================================================`);
+      console.log(`🚀 CampusCircle Server running on http://localhost:${CONFIG.PORT}`);
+      console.log(`🗄️  Database: ${db.isPostgres ? 'Neon PostgreSQL (Cloud)' : 'Local JSON (db.json)'}`);
+      console.log(`📡 Socket.IO real-time engine activated`);
+      console.log(`📁 Upload storage initialized at ${CONFIG.UPLOAD_DIR}`);
+      console.log(`======================================================`);
+    });
+  } catch (err) {
+    console.error('❌ Failed to initialize CampusCircle Server:', err);
+    process.exit(1);
+  }
+}
+
+startServer();

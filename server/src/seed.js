@@ -271,8 +271,19 @@ export async function seedDatabase() {
       createdAt: new Date(Date.now() - 3600000 * 22).toISOString()
     });
 
+    await db.flush();
     console.log('[Seed] Database successfully populated with realistic student & academic records!');
   } catch (err) {
     console.error('[Seed] Error seeding database:', err);
   }
+}
+
+if (process.argv[1] && process.argv[1].endsWith('seed.js')) {
+  db.init()
+    .then(() => seedDatabase())
+    .then(() => db.close())
+    .catch((err) => {
+      console.error('[Seed] Fatal error:', err);
+      process.exit(1);
+    });
 }

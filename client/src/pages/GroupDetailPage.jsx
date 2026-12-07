@@ -30,7 +30,7 @@ import {
   Calendar,
   X
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 
@@ -657,7 +657,7 @@ export default function GroupDetailPage() {
                             {isImage ? (
                               <div className="rounded-xl overflow-hidden cursor-pointer" onClick={() => setLightboxUrl(msg.fileUrl)}>
                                 <img
-                                  src={msg.fileUrl}
+                                  src={resolveAssetUrl(msg.fileUrl)}
                                   alt={msg.fileName || 'Attachment'}
                                   className="max-h-48 max-w-full rounded-xl object-cover hover:opacity-95 transition-opacity"
                                 />
@@ -682,7 +682,7 @@ export default function GroupDetailPage() {
                                   </div>
                                 </div>
                                 <a
-                                  href={msg.fileUrl}
+                                  href={resolveAssetUrl(msg.fileUrl)}
                                   download={msg.fileName}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -888,7 +888,7 @@ export default function GroupDetailPage() {
                     </span>
                     <div className="flex items-center gap-2">
                       <a
-                        href={item.fileUrl}
+                        href={resolveAssetUrl(item.fileUrl)}
                         download={item.fileName}
                         className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors"
                         title="Download Document"
@@ -997,7 +997,7 @@ export default function GroupDetailPage() {
                           onClick={() => setLightboxUrl(f.fileUrl)}
                         >
                           <img
-                            src={f.fileUrl}
+                            src={resolveAssetUrl(f.fileUrl)}
                             alt={f.fileName}
                             className="w-full h-full object-cover hover:scale-105 transition-transform"
                           />
@@ -1053,7 +1053,7 @@ export default function GroupDetailPage() {
                           </button>
                         )}
                         <a
-                          href={f.fileUrl}
+                          href={resolveAssetUrl(f.fileUrl)}
                           download={f.fileName}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -1528,7 +1528,7 @@ export default function GroupDetailPage() {
         >
           <div className="relative max-w-4xl max-h-[90vh]">
             <img
-              src={lightboxUrl}
+              src={resolveAssetUrl(lightboxUrl)}
               alt="Preview"
               className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl"
             />

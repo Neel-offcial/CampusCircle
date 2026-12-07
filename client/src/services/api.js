@@ -1,7 +1,24 @@
 import axios from 'axios';
 
+const rawApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+
+// Origin of the backend API (empty string in local dev so Vite proxy handles /api, /uploads, /socket.io)
+export const API_ORIGIN = rawApiUrl.replace(/\/api\/?$/, '').replace(/\/+$/, '');
+export const API_BASE_URL = API_ORIGIN ? `${API_ORIGIN}/api` : '/api';
+
+/**
+ * Resolve backend-served asset URLs (/uploads/...) against API_ORIGIN when hosted split-origin
+ * (e.g., Cloudflare Pages frontend + Render/Koyeb backend).
+ */
+export function resolveAssetUrl(url) {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  if (!API_ORIGIN) return url;
+  return url.startsWith('/') ? `${API_ORIGIN}${url}` : `${API_ORIGIN}/${url}`;
+}
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json'
   }

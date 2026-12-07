@@ -1,11 +1,24 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
+import fs from 'fs';
 import dotenv from 'dotenv';
-
-dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Load env files from server/ and repo root (.env.local takes priority over .env)
+const envCandidates = [
+  path.resolve(__dirname, '../../.env.local'),
+  path.resolve(__dirname, '../../.env'),
+  path.resolve(__dirname, '../../../.env.local'),
+  path.resolve(__dirname, '../../../.env')
+];
+
+for (const envPath of envCandidates) {
+  if (fs.existsSync(envPath)) {
+    dotenv.config({ path: envPath });
+  }
+}
 
 export const CONFIG = {
   PORT: process.env.PORT || 5050,

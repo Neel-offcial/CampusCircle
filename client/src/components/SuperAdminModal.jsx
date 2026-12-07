@@ -13,7 +13,7 @@ import {
   RefreshCw,
   FolderOpen
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 
 export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload' }) {
   if (!isOpen) return null;
@@ -384,7 +384,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       </div>
                     </div>
                     <a
-                      href={doc.fileUrl}
+                      href={resolveAssetUrl(doc.fileUrl)}
                       target="_blank"
                       rel="noreferrer"
                       className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 flex items-center gap-1"

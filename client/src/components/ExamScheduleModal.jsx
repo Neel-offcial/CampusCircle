@@ -15,7 +15,7 @@ import {
   Download,
   Upload
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import SuperAdminModal from './SuperAdminModal';
 
 export default function ExamScheduleModal({ isOpen, onClose, user }) {
@@ -475,7 +475,7 @@ export default function ExamScheduleModal({ isOpen, onClose, user }) {
                       </div>
 
                       <a
-                        href={doc.fileUrl}
+                        href={resolveAssetUrl(doc.fileUrl)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-700 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-600 dark:text-indigo-300 font-bold text-xs flex items-center gap-1.5 shrink-0 transition-colors self-start sm:self-auto border border-slate-200 dark:border-slate-600 shadow-xs"

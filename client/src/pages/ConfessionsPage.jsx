@@ -15,7 +15,7 @@ import {
   Eye,
   CheckCircle2
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 export default function ConfessionsPage() {
@@ -453,7 +453,7 @@ export default function ConfessionsPage() {
                       onClick={() => setLightboxImage(c.imageUrl)}
                     >
                       <img
-                        src={c.imageUrl}
+                        src={resolveAssetUrl(c.imageUrl)}
                         alt="Confession attachment"
                         className="max-h-72 w-full object-cover hover:opacity-95 transition-opacity"
                       />
@@ -540,7 +540,7 @@ export default function ConfessionsPage() {
         >
           <div className="relative max-w-4xl max-h-[90vh]">
             <img
-              src={lightboxImage}
+              src={resolveAssetUrl(lightboxImage)}
               alt="Preview"
               className="max-h-[85vh] max-w-full rounded-2xl object-contain shadow-2xl"
             />

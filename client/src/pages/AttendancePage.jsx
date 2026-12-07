@@ -12,7 +12,7 @@ import {
   FileText,
   ExternalLink
 } from 'lucide-react';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 
@@ -113,7 +113,7 @@ export default function AttendancePage() {
       {/* Pinned Official Timetable Doc (if admin uploaded one) */}
       {pinnedTimetable && (
         <a
-          href={`${import.meta.env.VITE_API_BASE_URL?.replace('/api', '') || ''}/uploads/${pinnedTimetable.filename}`}
+          href={resolveAssetUrl(`/uploads/${pinnedTimetable.filename}`)}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 text-xs hover:border-indigo-400 transition-colors group"

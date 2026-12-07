@@ -22,7 +22,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import api, { resolveAssetUrl } from '../services/api';
 import SuperAdminModal from '../components/SuperAdminModal';
 
 export default function DashboardPage() {
@@ -250,7 +250,7 @@ export default function DashboardPage() {
             {/* Banner Thumbnail */}
             <div className="relative h-32 sm:h-44 w-full overflow-hidden bg-slate-900">
               <img
-                src={activeEvent.imageUrl}
+                src={resolveAssetUrl(activeEvent.imageUrl)}
                 alt={activeEvent.title}
                 className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
               />
@@ -547,7 +547,7 @@ export default function DashboardPage() {
             {/* Banner with Close Button */}
             <div className="relative h-44 sm:h-52 w-full bg-slate-900 shrink-0">
               <img
-                src={selectedEventModal.imageUrl}
+                src={resolveAssetUrl(selectedEventModal.imageUrl)}
                 alt={selectedEventModal.title}
                 className="w-full h-full object-cover"
               />
