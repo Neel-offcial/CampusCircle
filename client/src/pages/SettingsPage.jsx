@@ -9,6 +9,7 @@ export default function SettingsPage() {
   const { isDark, toggleTheme } = useTheme();
 
   const [formData, setFormData] = useState({
+    username: user?.username || '',
     fullName: user?.fullName || '',
     bio: user?.bio || '',
     department: user?.department || 'Computer Science and Engineering',
@@ -18,18 +19,20 @@ export default function SettingsPage() {
 
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
   const [verifyModalOpen, setVerifyModalOpen] = useState(false);
 
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
     setMsg('');
+    setErrMsg('');
     try {
       await updateProfile(formData);
       setMsg('Profile details updated successfully!');
       setTimeout(() => setMsg(''), 3000);
     } catch (err) {
-      alert('Failed to update profile.');
+      setErrMsg(err.response?.data?.message || 'Failed to update profile.');
     } finally {
       setSaving(false);
     }
@@ -50,6 +53,13 @@ export default function SettingsPage() {
         <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
           <CheckCircle2 size={16} />
           <span>{msg}</span>
+        </div>
+      )}
+
+      {errMsg && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+          <ShieldAlert size={16} />
+          <span>{errMsg}</span>
         </div>
       )}
 
@@ -115,12 +125,16 @@ export default function SettingsPage() {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Username
               </label>
-              <input
-                type="text"
-                disabled
-                value={user?.username || ''}
-                className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-100 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 text-slate-400 font-mono"
-              />
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">@</span>
+                <input
+                  type="text"
+                  required
+                  value={formData.username}
+                  onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') })}
+                  className="w-full pl-7 pr-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-mono"
+                />
+              </div>
             </div>
           </div>
 

@@ -19,15 +19,14 @@ import {
   ChevronRight,
   TrendingUp,
   Sparkles,
-  Smile
+  Smile,
+  Copy,
+  Check,
+  ExternalLink,
+  Image as ImageIcon
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
-
-const PERSONA_PRESETS = [
-  'crimson_owl', 'onyx_17', 'nova_42', 'byte_runner', 'ghost_coder',
-  'cyber_phoenix', 'phantom_09', 'neon_lynx', 'solaris_88', 'aura_99'
-];
 
 export default function CampusPulsePage() {
   const { user, isVerified } = useAuth();
@@ -37,6 +36,8 @@ export default function CampusPulsePage() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [savedPostIds, setSavedPostIds] = useState(new Set());
+  const [sharePostModal, setSharePostModal] = useState(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   // Instagram Story Viewer State
   const [activeStoryIdx, setActiveStoryIdx] = useState(null);
@@ -55,10 +56,8 @@ export default function CampusPulsePage() {
   const [commentInputs, setCommentInputs] = useState({});
 
   // Post Creator State
-  const [postTitle, setPostTitle] = useState('');
   const [postContent, setPostContent] = useState('');
   const [postCategory, setPostCategory] = useState('Campus Buzz');
-  const [postAlias, setPostAlias] = useState('');
   const [postImage, setPostImage] = useState(null);
   const [postImagePreview, setPostImagePreview] = useState(null);
   const [showPollCreator, setShowPollCreator] = useState(false);
@@ -67,11 +66,9 @@ export default function CampusPulsePage() {
   const [submittingPost, setSubmittingPost] = useState(false);
 
   // Pulse (Story) Creator State
-  const [pulseTitle, setPulseTitle] = useState('');
   const [pulseContent, setPulseContent] = useState('');
   const [pulseTag, setPulseTag] = useState('Food Alert');
   const [pulseSticker, setPulseSticker] = useState('📍 Maggi Point');
-  const [pulseAlias, setPulseAlias] = useState('');
   const [submittingPulse, setSubmittingPulse] = useState(false);
 
   const postImageInputRef = useRef(null);
@@ -143,11 +140,12 @@ export default function CampusPulsePage() {
     }
   };
 
-  const generateRandomPersona = () => {
-    const base = PERSONA_PRESETS[Math.floor(Math.random() * PERSONA_PRESETS.length)];
-    const num = Math.floor(100 + Math.random() * 900);
-    return `${base}_${num}`;
-  };
+  // Reload feed if user's username or avatar changes
+  useEffect(() => {
+    if (user?.username) {
+      loadPulseData();
+    }
+  }, [user?.username, user?.avatarUrl]);
 
   // Toggle Like (Instagram Heart)
   const handleToggleLike = async (post) => {
@@ -216,8 +214,7 @@ export default function CampusPulsePage() {
     if (!text) return;
     try {
       const res = await api.post(`/feed/posts/${postId}/comment`, {
-        text,
-        alias: postAlias || generateRandomPersona()
+        text
       });
       setPosts((prev) =>
         prev.map((p) =>
@@ -239,15 +236,13 @@ export default function CampusPulsePage() {
   // Create Feed Post
   const handleCreatePost = async (e) => {
     e.preventDefault();
-    if (!postContent.trim()) return;
+    if (!postContent.trim() && !postImage) return;
 
     setSubmittingPost(true);
     try {
       const formData = new FormData();
-      formData.append('title', postTitle.trim());
       formData.append('content', postContent.trim());
       formData.append('category', postCategory);
-      formData.append('alias', postAlias.trim() || generateRandomPersona());
 
       if (showPollCreator && pollQuestion.trim()) {
         const validOpts = pollOptions.filter((o) => o.trim().length > 0);
@@ -269,9 +264,7 @@ export default function CampusPulsePage() {
 
       setPosts((prev) => [res.data.post, ...prev]);
       setCreatePostOpen(false);
-      setPostTitle('');
       setPostContent('');
-      setPostAlias('');
       setPostImage(null);
       setPostImagePreview(null);
       setShowPollCreator(false);
@@ -292,18 +285,14 @@ export default function CampusPulsePage() {
     setSubmittingPulse(true);
     try {
       const res = await api.post('/feed/pulses', {
-        title: pulseTitle.trim(),
         content: pulseContent.trim(),
         tag: pulseTag,
-        sticker: pulseSticker,
-        alias: pulseAlias.trim() || generateRandomPersona()
+        sticker: pulseSticker
       });
 
       setPulses((prev) => [res.data.pulse, ...prev]);
       setCreatePulseOpen(false);
-      setPulseTitle('');
       setPulseContent('');
-      setPulseAlias('');
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to share pulse.');
     } finally {
@@ -337,9 +326,17 @@ export default function CampusPulsePage() {
             className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
           >
             <div className="relative w-15 h-15 rounded-full p-[2px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
-              <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-sm">
-                {user?.username?.charAt(0).toUpperCase() || 'U'}
-              </div>
+              {user?.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt={user.username}
+                  className="w-full h-full rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-sm">
+                  {user?.username?.charAt(0).toUpperCase() || 'U'}
+                </div>
+              )}
               <div className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shadow-xs border-2 border-white dark:border-slate-900">
                 +
               </div>
@@ -359,13 +356,21 @@ export default function CampusPulsePage() {
             >
               <div className="w-15 h-15 rounded-full p-[2.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform">
                 <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[2px]">
-                  <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-100 uppercase">
-                    {pulse.creatorAlias?.slice(0, 2) || 'ST'}
-                  </div>
+                  {pulse.creatorAvatar ? (
+                    <img
+                      src={pulse.creatorAvatar}
+                      alt={pulse.creatorAlias}
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-100 uppercase">
+                      {pulse.creatorAlias?.slice(0, 2) || 'ST'}
+                    </div>
+                  )}
                 </div>
               </div>
               <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[68px]">
-                {pulse.creatorAlias?.split('_')[0] || pulse.creatorAlias}
+                {pulse.creatorUsername || pulse.creatorAlias}
               </span>
             </button>
           ))}
@@ -377,15 +382,23 @@ export default function CampusPulsePage() {
       {/* ============================================================== */}
       <div className="p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
-            {user?.username?.charAt(0).toUpperCase() || 'U'}
-          </div>
+          {user?.avatarUrl ? (
+            <img
+              src={user.avatarUrl}
+              alt={user.username}
+              className="w-9 h-9 rounded-full object-cover shrink-0 border border-slate-200 dark:border-slate-700"
+            />
+          ) : (
+            <div className="w-9 h-9 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-300 shrink-0">
+              {user?.username?.charAt(0).toUpperCase() || 'U'}
+            </div>
+          )}
           <button
             type="button"
             onClick={() => setCreatePostOpen(true)}
             className="flex-1 text-left px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 text-xs text-slate-500 dark:text-slate-400 font-medium transition-colors"
           >
-            What's happening on campus? Share a photo or thought...
+            Share a photo or campus update as @{user?.username || 'student'}...
           </button>
         </div>
 
@@ -417,7 +430,7 @@ export default function CampusPulsePage() {
           </div>
 
           <div className="text-[11px] text-slate-400 font-medium">
-            Student Verified • Masked Identity
+            Posting as <span className="font-semibold text-slate-600 dark:text-slate-300">@{user?.username || 'student'}</span>
           </div>
         </div>
       </div>
@@ -510,19 +523,27 @@ export default function CampusPulsePage() {
                 {/* 1. Instagram Post Header */}
                 <div className="p-3.5 sm:p-4 flex items-center justify-between">
                   <div className="flex items-center gap-3">
-                    {/* Monogram / Avatar with Instagram ring */}
+                    {/* Avatar with Instagram ring */}
                     <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500 shrink-0">
                       <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[1.5px]">
-                        <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
-                          {post.creatorAlias?.slice(0, 2) || 'AN'}
-                        </div>
+                        {post.creatorAvatar ? (
+                          <img
+                            src={post.creatorAvatar}
+                            alt={post.creatorUsername || post.creatorAlias}
+                            className="w-full h-full rounded-full object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-200 uppercase">
+                            {(post.creatorUsername || post.creatorAlias || 'ST').slice(0, 2)}
+                          </div>
+                        )}
                       </div>
                     </div>
 
                     <div>
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
-                          @{post.creatorAlias}
+                          @{post.creatorUsername || post.creatorAlias}
                         </span>
                         <span className="text-[10px] text-slate-400 font-medium">· {formatTimeAgo(post.createdAt)}</span>
                       </div>
@@ -538,22 +559,39 @@ export default function CampusPulsePage() {
                     </span>
                     <button
                       type="button"
+                      onClick={() => {
+                        setCopiedLink(false);
+                        setSharePostModal(post);
+                      }}
                       className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
-                      title="Post options"
+                      title="Share post"
                     >
                       <MoreHorizontal size={16} />
                     </button>
                   </div>
                 </div>
 
-                {/* 2. Media / Image (Full Edge-to-Edge like Instagram) */}
-                {post.imageUrl && (
-                  <div className="w-full bg-slate-950 overflow-hidden max-h-[460px] flex items-center justify-center">
+                {/* 2. Media / Image OR Clean Instagram Text Card */}
+                {post.imageUrl ? (
+                  <div className="w-full bg-slate-950 overflow-hidden max-h-[500px] flex items-center justify-center">
                     <img
                       src={resolveAssetUrl(post.imageUrl)}
                       alt="Post content"
-                      className="w-full h-full object-cover max-h-[460px]"
+                      className="w-full h-full object-cover max-h-[500px]"
                     />
+                  </div>
+                ) : (
+                  <div className="px-4 py-3 sm:px-5 sm:py-4 bg-slate-50/70 dark:bg-slate-800/30 border-y border-slate-100 dark:border-slate-800/80 space-y-1.5">
+                    {post.title && (
+                      <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
+                        {post.title}
+                      </h3>
+                    )}
+                    {post.content && (
+                      <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                        {post.content}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -590,19 +628,15 @@ export default function CampusPulsePage() {
                         <MessageCircle size={22} />
                       </button>
 
-                      {/* Share / Send */}
+                      {/* Share / Send -> Opens App Share Sheet (WhatsApp, Telegram, Copy, etc.) */}
                       <button
                         type="button"
                         onClick={() => {
-                          if (navigator.share) {
-                            navigator.share({ title: post.title || 'CampusCircle Post', text: post.content, url: window.location.href });
-                          } else {
-                            navigator.clipboard.writeText(window.location.href);
-                            alert('Link copied to clipboard!');
-                          }
+                          setCopiedLink(false);
+                          setSharePostModal(post);
                         }}
                         className="text-slate-700 dark:text-slate-200 hover:text-indigo-600 transition-colors focus:outline-none"
-                        title="Share"
+                        title="Share to WhatsApp & other apps"
                       >
                         <Send size={20} />
                       </button>
@@ -627,14 +661,16 @@ export default function CampusPulsePage() {
                     {likeCount} {likeCount === 1 ? 'like' : 'likes'}
                   </div>
 
-                  {/* Post Caption / Content */}
-                  <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200">
-                    <span className="font-bold text-slate-900 dark:text-white mr-2">
-                      @{post.creatorAlias}
-                    </span>
-                    {post.title && <span className="font-bold text-slate-900 dark:text-white mr-1.5">{post.title} —</span>}
-                    <span>{post.content}</span>
-                  </div>
+                  {/* Photo Caption (shown below action bar for photo posts, just like Instagram) */}
+                  {post.imageUrl && (post.title || post.content) && (
+                    <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200">
+                      <span className="font-bold text-slate-900 dark:text-white mr-2">
+                        @{post.creatorUsername || post.creatorAlias}
+                      </span>
+                      {post.title && <span className="font-semibold text-slate-900 dark:text-white mr-1.5">{post.title}</span>}
+                      <span>{post.content}</span>
+                    </div>
+                  )}
 
                   {/* Embedded Poll (if present) */}
                   {post.poll && (
@@ -910,99 +946,97 @@ export default function CampusPulsePage() {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 2: CREATE POST MODAL                                     */}
+      {/* MODAL 2: CREATE INSTAGRAM-STYLE POST MODAL                     */}
       {/* ============================================================== */}
       {createPostOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative">
-            <button
-              onClick={() => setCreatePostOpen(false)}
-              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 text-lg font-bold"
-            >
-              ×
-            </button>
-
-            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-3">
-              New Campus Post
-            </h2>
-
-            <form onSubmit={handleCreatePost} className="space-y-3.5">
-              <div>
-                <input
-                  type="text"
-                  value={postTitle}
-                  onChange={(e) => setPostTitle(e.target.value)}
-                  placeholder="Title or Topic (Optional)"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 font-bold"
-                />
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 relative">
+            <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                {user?.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.username}
+                    className="w-7 h-7 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {user?.username?.charAt(0).toUpperCase() || 'U'}
+                  </div>
+                )}
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Create new post
+                  </h2>
+                  <p className="text-[11px] text-slate-400 font-medium">
+                    @{user?.username || 'student'}
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setCreatePostOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 text-lg font-bold"
+              >
+                ×
+              </button>
+            </div>
 
-              <div>
-                <textarea
-                  rows={4}
-                  required
-                  value={postContent}
-                  onChange={(e) => setPostContent(e.target.value)}
-                  placeholder="Write a caption... What's on your mind?"
-                  className="w-full p-3.5 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              {/* Image Preview if selected */}
-              {postImagePreview && (
-                <div className="relative rounded-2xl overflow-hidden max-h-48 border border-slate-200 dark:border-slate-700">
-                  <img src={postImagePreview} alt="Preview" className="w-full h-full object-cover" />
+            <form onSubmit={handleCreatePost} className="p-5 space-y-3.5">
+              {/* Photo Upload Dropzone / Preview */}
+              {postImagePreview ? (
+                <div className="relative rounded-2xl overflow-hidden max-h-64 bg-slate-950 border border-slate-200 dark:border-slate-700">
+                  <img src={postImagePreview} alt="Preview" className="w-full h-full max-h-64 object-cover" />
                   <button
                     type="button"
                     onClick={() => {
                       setPostImage(null);
                       setPostImagePreview(null);
                     }}
-                    className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/60 text-white flex items-center justify-center text-xs"
+                    className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center text-xs font-bold hover:bg-black"
                   >
                     ×
                   </button>
                 </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => postImageInputRef.current?.click()}
+                  className="w-full py-6 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-indigo-400 dark:hover:border-indigo-500 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col items-center justify-center gap-1.5 text-slate-500 dark:text-slate-400 transition-colors"
+                >
+                  <ImageIcon size={24} className="text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Add a photo from device
+                  </span>
+                  <span className="text-[10px] text-slate-400">Optional — or write a text post below</span>
+                </button>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                    Channel / Category
-                  </label>
-                  <select
-                    value={postCategory}
-                    onChange={(e) => setPostCategory(e.target.value)}
-                    className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
-                  >
-                    <option value="Campus Buzz">Campus Buzz</option>
-                    <option value="Tech & Hackathons">Tech & Hackathons</option>
-                    <option value="Lost & Found">Lost & Found</option>
-                    <option value="Academic SOS">Academic SOS</option>
-                  </select>
-                </div>
+              <div>
+                <textarea
+                  rows={3}
+                  required={!postImage}
+                  value={postContent}
+                  onChange={(e) => setPostContent(e.target.value)}
+                  placeholder="Write a caption..."
+                  className="w-full p-3.5 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-[10px] font-semibold text-slate-500">
-                      Handle / Alias
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setPostAlias(generateRandomPersona())}
-                      className="text-[10px] text-indigo-600 font-semibold hover:underline"
-                    >
-                      🎲 Roll
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    value={postAlias}
-                    onChange={(e) => setPostAlias(e.target.value)}
-                    placeholder="e.g. crimson_owl_42"
-                    className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-mono"
-                  />
-                </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  Category
+                </label>
+                <select
+                  value={postCategory}
+                  onChange={(e) => setPostCategory(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                >
+                  <option value="Campus Buzz">Campus Buzz</option>
+                  <option value="Tech & Hackathons">Tech & Hackathons</option>
+                  <option value="Lost & Found">Lost & Found</option>
+                  <option value="Academic SOS">Academic SOS</option>
+                </select>
               </div>
 
               {/* Poll Builder Section */}
@@ -1141,6 +1175,117 @@ export default function CampusPulsePage() {
                 {submittingPulse ? 'Sharing...' : 'Share to Story'}
               </button>
             </form>
+          </div>
+        </div>
+      )}
+      {/* ============================================================== */}
+      {/* MODAL 4: SHARE TO OTHER APPS (WHATSAPP, TELEGRAM, COPY, ETC.)  */}
+      {/* ============================================================== */}
+      {sharePostModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
+          onClick={() => setSharePostModal(null)}
+        >
+          <div
+            className="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Share Post
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  by @{sharePostModal.creatorUsername || sharePostModal.creatorAlias}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSharePostModal(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 text-lg font-bold"
+              >
+                ×
+              </button>
+            </div>
+
+            {(() => {
+              const postUrl = `${window.location.origin}/?post=${sharePostModal._id}`;
+              const author = sharePostModal.creatorUsername || sharePostModal.creatorAlias;
+              const snippet = (sharePostModal.title || sharePostModal.content || 'Check out this post on CampusCircle').slice(0, 140);
+              const shareText = `@${author} on CampusCircle: "${snippet}"\n${postUrl}`;
+
+              return (
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold">
+                      W
+                    </span>
+                    <span>WhatsApp</span>
+                  </a>
+
+                  <a
+                    href={`https://t.me/share/url?url=${encodeURIComponent(postUrl)}&text=${encodeURIComponent(`@${author}: ${snippet}`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-900 text-sky-700 dark:text-sky-300 hover:bg-sky-100 transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-sky-500 text-white flex items-center justify-center text-xs font-bold">
+                      T
+                    </span>
+                    <span>Telegram</span>
+                  </a>
+
+                  <a
+                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`@${author} on CampusCircle: ${snippet}`)}&url=${encodeURIComponent(postUrl)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center text-xs font-bold">
+                      X
+                    </span>
+                    <span>X / Twitter</span>
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await navigator.clipboard.writeText(postUrl);
+                      setCopiedLink(true);
+                      setTimeout(() => setCopiedLink(false), 2000);
+                    }}
+                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                  >
+                    <span className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center">
+                      {copiedLink ? <Check size={14} /> : <Copy size={14} />}
+                    </span>
+                    <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+                  </button>
+
+                  {typeof navigator !== 'undefined' && navigator.share && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        navigator.share({
+                          title: `Post by @${author} on CampusCircle`,
+                          text: snippet,
+                          url: postUrl
+                        }).catch(() => {})
+                      }
+                      className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
+                    >
+                      <ExternalLink size={14} />
+                      <span>More Apps (System Share)</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

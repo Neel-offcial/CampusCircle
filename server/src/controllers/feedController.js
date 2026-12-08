@@ -20,9 +20,24 @@ export function getRandomPersona() {
 export async function getPulses(req, res) {
   try {
     let pulses = db.find('pulses');
-    // Sort recent first
     pulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    res.json({ pulses });
+
+    const enriched = pulses.map((p) => {
+      if (p.creatorId) {
+        const author = db.findById('users', p.creatorId);
+        if (author) {
+          return {
+            ...p,
+            creatorUsername: author.username,
+            creatorAlias: author.username,
+            creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
+          };
+        }
+      }
+      return p;
+    });
+
+    res.json({ pulses: enriched });
   } catch (err) {
     console.error('[Feed] Get pulses error:', err);
     res.status(500).json({ message: 'Failed to fetch campus pulses.' });
@@ -31,16 +46,18 @@ export async function getPulses(req, res) {
 
 export async function createPulse(req, res) {
   try {
-    const { title, content, tag, alias, sticker } = req.body;
+    const { title, content, tag, sticker } = req.body;
     if (!content || !content.trim()) {
       return res.status(400).json({ message: 'Pulse content is required.' });
     }
 
-    const persona = alias && alias.trim() ? alias.trim() : getRandomPersona();
+    const handle = req.user?.username || 'student';
 
     const pulse = db.insertOne('pulses', {
       creatorId: req.user._id,
-      creatorAlias: persona,
+      creatorUsername: handle,
+      creatorAlias: handle,
+      creatorAvatar: req.user?.avatarUrl || '',
       title: title ? title.trim() : '',
       content: content.trim(),
       tag: tag || 'Campus Vibe',
@@ -205,11 +222,27 @@ export async function getFeedPosts(req, res) {
       posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
-    const enriched = posts.map(p => ({
-      ...p,
-      userVote: p.voters?.[userId] || 0,
-      userVotedOption: p.poll?.voters?.[userId] || null
-    }));
+    const enriched = posts.map(p => {
+      const author = p.creatorId ? db.findById('users', p.creatorId) : null;
+      const resolvedComments = (p.comments || []).map(c => {
+        if (c.authorId) {
+          const commentUser = db.findById('users', c.authorId);
+          if (commentUser) {
+            return { ...c, authorAlias: commentUser.username };
+          }
+        }
+        return c;
+      });
+      return {
+        ...p,
+        creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
+        creatorAlias: author?.username || p.creatorAlias,
+        creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
+        comments: resolvedComments,
+        userVote: p.voters?.[userId] || 0,
+        userVotedOption: p.poll?.voters?.[userId] || null
+      };
+    });
 
     res.json({ posts: enriched });
   } catch (err) {
@@ -220,14 +253,14 @@ export async function getFeedPosts(req, res) {
 
 export async function createFeedPost(req, res) {
   try {
-    const { title, content, category, alias, poll, tags } = req.body;
+    const { title, content, category, poll, tags } = req.body;
     const file = req.file;
 
     if (!content && !file && !poll) {
       return res.status(400).json({ message: 'Post content, photo, or poll is required.' });
     }
 
-    const persona = alias && alias.trim() ? alias.trim() : getRandomPersona();
+    const handle = req.user?.username || 'student';
 
     let imageUrl = null;
     if (file) {
@@ -254,13 +287,16 @@ export async function createFeedPost(req, res) {
       }
     }
 
-    let parsedTags = ['Atria CSE'];
+    let parsedTags = [];
     if (tags) {
-      parsedTags = Array.isArray(tags) ? tags : tags.split(',').map(t => t.trim()).filter(Boolean);
+      parsedTags = Array.isArray(tags) ? tags : tags.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean);
     }
 
     const post = db.insertOne('feedPosts', {
-      creatorAlias: persona,
+      creatorId: req.user._id,
+      creatorUsername: handle,
+      creatorAlias: handle,
+      creatorAvatar: req.user?.avatarUrl || '',
       college: 'Atria Institute of Technology',
       department: req.user.department || 'Computer Science and Engineering',
       title: title ? title.trim() : '',
@@ -277,7 +313,7 @@ export async function createFeedPost(req, res) {
       createdAt: new Date().toISOString()
     });
 
-    res.status(201).json({ message: 'Post published to Campus Pulse!', post });
+    res.status(201).json({ message: 'Post published!', post });
   } catch (err) {
     console.error('[Feed] Create post error:', err);
     res.status(500).json({ message: 'Failed to create feed post.' });
@@ -370,7 +406,6 @@ export async function voteFeedPoll(req, res) {
 export async function commentFeedPost(req, res) {
   try {
     const { postId } = req.params;
-    const { alias } = req.body;
     const text = req.body.text || req.body.content;
 
     if (!text || !text.trim()) {
@@ -382,7 +417,8 @@ export async function commentFeedPost(req, res) {
 
     const comment = {
       id: `c_${Date.now()}`,
-      authorAlias: alias && alias.trim() ? alias.trim() : getRandomPersona(),
+      authorId: req.user._id,
+      authorAlias: req.user?.username || 'student',
       text: text.trim(),
       createdAt: new Date().toISOString()
     };

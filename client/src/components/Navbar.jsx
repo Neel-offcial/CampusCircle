@@ -57,6 +57,7 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
 
   // Profile Form Edit State
   const [formData, setFormData] = useState({
+    username: user?.username || '',
     fullName: user?.fullName || '',
     bio: user?.bio || '',
     department: user?.department || 'Computer Science and Engineering',
@@ -79,6 +80,7 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
   useEffect(() => {
     if (user) {
       setFormData({
+        username: user.username || '',
         fullName: user.fullName || '',
         bio: user.bio || '',
         department: user.department || 'Computer Science and Engineering',
@@ -564,6 +566,24 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
                     {saveError}
                   </div>
                 )}
+
+                {/* Username */}
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Username
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">@</span>
+                    <input
+                      type="text"
+                      required
+                      value={formData.username}
+                      onChange={(e) => setFormData({ ...formData, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') })}
+                      placeholder="your_username"
+                      className="w-full pl-7 pr-3 py-1.5 text-xs font-mono rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
 
                 {/* Full Name */}
                 <div>

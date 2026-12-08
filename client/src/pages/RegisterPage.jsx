@@ -16,9 +16,7 @@ export default function RegisterPage() {
     batch: 'B1'
   });
   const [otp, setOtp] = useState('');
-  const [demoOtp, setDemoOtp] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
-  const [deliveryMode, setDeliveryMode] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [loading, setLoading] = useState(false);
@@ -60,9 +58,7 @@ export default function RegisterPage() {
         ...formData,
         email: cleanEmail
       });
-      setDemoOtp(res.demoOtp || '');
       setPreviewUrl(res.previewUrl || '');
-      setDeliveryMode(res.deliveryMode || '');
       setSuccessMsg(res.message || `Verification code sent to ${cleanEmail}`);
       setStep(2);
     } catch (err) {
@@ -104,9 +100,7 @@ export default function RegisterPage() {
         ...formData,
         email: formData.email.trim().toLowerCase()
       });
-      setDemoOtp(res.demoOtp || '');
       setPreviewUrl(res.previewUrl || '');
-      setDeliveryMode(res.deliveryMode || '');
       setSuccessMsg(`A new code was sent to ${formData.email.trim().toLowerCase()}`);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to resend code.');
@@ -331,29 +325,6 @@ export default function RegisterPage() {
                 </div>
               )}
             </div>
-
-            {/* Instant Verification Helper Banner */}
-            {demoOtp && (
-              <div className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-950/40 dark:to-orange-950/30 border border-amber-200 dark:border-amber-900 rounded-2xl p-3.5 shadow-sm">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 flex items-center gap-1">
-                      <Sparkles size={11} /> 1-Click Verification Code
-                    </span>
-                    <p className="font-mono text-xl font-extrabold text-amber-900 dark:text-amber-200 tracking-wider">
-                      {demoOtp}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setOtp(demoOtp)}
-                    className="px-3 py-1.5 text-xs bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl shadow-sm transition-all"
-                  >
-                    Auto-Fill Code
-                  </button>
-                </div>
-              </div>
-            )}
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 text-center">

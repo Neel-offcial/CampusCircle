@@ -69,9 +69,8 @@ export async function initiateRegistration(req, res) {
     res.json({
       message: emailRes.mode === 'smtp'
         ? `Verification code delivered to ${cleanEmail}. Please check your inbox.`
-        : `Verification code generated for ${cleanEmail}.`,
-      demoOtp: otp,
-      previewUrl: emailRes.previewUrl || null,
+        : `Verification code sent to ${cleanEmail}. Please check your inbox.`,
+      previewUrl: emailRes.mode === 'ethereal' ? (emailRes.previewUrl || null) : null,
       deliveryMode: emailRes.mode || 'console',
       email: cleanEmail
     });
@@ -105,7 +104,7 @@ export async function completeRegistration(req, res) {
     }
 
     if (pending.otp !== otp.trim()) {
-      return res.status(400).json({ message: 'Incorrect verification code. Please check your email or use the demo code.' });
+      return res.status(400).json({ message: 'Incorrect verification code. Please check your email and try again.' });
     }
 
     // Hash password and create verified user
@@ -215,9 +214,8 @@ export async function sendEduOtp(req, res) {
     const emailRes = await sendRegistrationOtp(cleanEmail, otp, req.user.fullName);
 
     res.json({
-      message: `Verification code generated for ${cleanEmail}`,
-      demoOtp: otp,
-      previewUrl: emailRes.previewUrl || null,
+      message: `Verification code sent to ${cleanEmail}. Please check your inbox.`,
+      previewUrl: emailRes.mode === 'ethereal' ? (emailRes.previewUrl || null) : null,
       deliveryMode: emailRes.mode || 'console',
       expiresInMinutes: 10
     });
@@ -272,8 +270,23 @@ export async function getMe(req, res) {
 
 export async function updateProfile(req, res) {
   try {
-    const { fullName, bio, department, semester, section, batch, emailAlerts, avatarUrl } = req.body;
+    const { username, fullName, bio, department, semester, section, batch, emailAlerts, avatarUrl } = req.body;
     const update = {};
+
+    if (username !== undefined) {
+      const cleanUsername = String(username).trim().toLowerCase().replace(/^@+/, '');
+      if (!/^[a-z0-9_.]{3,24}$/.test(cleanUsername)) {
+        return res.status(400).json({
+          message: 'Username must be 3-24 characters using only letters, numbers, underscores (_) or dots (.).'
+        });
+      }
+      const existingUser = db.findOne('users', { username: cleanUsername });
+      if (existingUser && existingUser._id !== req.user._id) {
+        return res.status(400).json({ message: 'That username is already taken. Please choose another.' });
+      }
+      update.username = cleanUsername;
+    }
+
     if (fullName) update.fullName = fullName.trim();
     if (bio !== undefined) update.bio = bio.trim();
     if (department) update.department = department.trim();
@@ -284,6 +297,26 @@ export async function updateProfile(req, res) {
     if (avatarUrl) update.avatarUrl = avatarUrl.trim();
 
     const updated = db.updateById('users', req.user._id, update);
+
+    // Keep user's posts and stories in sync with their updated username
+    if (update.username) {
+      const userPosts = db.find('feedPosts', { creatorId: req.user._id });
+      for (const p of userPosts) {
+        db.updateById('feedPosts', p._id, {
+          creatorAlias: update.username,
+          creatorUsername: update.username,
+          ...(update.avatarUrl ? { creatorAvatar: update.avatarUrl } : {})
+        });
+      }
+      const userPulses = db.find('pulses', { creatorId: req.user._id });
+      for (const s of userPulses) {
+        db.updateById('pulses', s._id, {
+          creatorAlias: update.username,
+          creatorUsername: update.username
+        });
+      }
+    }
+
     const { passwordHash: _, ...safeUser } = updated;
 
     res.json({
