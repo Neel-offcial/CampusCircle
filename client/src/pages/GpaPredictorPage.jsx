@@ -89,6 +89,8 @@ export default function GpaPredictorPage() {
       const credits = Number(c.credits) || 3;
       totalCurrentCredits += credits;
 
+      const maxIa = Number(c.maxIa) || 60;
+
       // Handle null unreleased marks gracefully
       const rawIa1 = c.ia1;
       const isIa1Null = rawIa1 === null || rawIa1 === undefined;
@@ -98,10 +100,12 @@ export default function GpaPredictorPage() {
 
       const rawIa2 = c.ia2;
       const isIa2Null = rawIa2 === null || rawIa2 === undefined;
-      const effectiveIa2 = isIa2Null ? 44 : Number(rawIa2);
+      const effectiveIa2 = isIa2Null ? (maxIa === 40 ? 30 : 44) : Number(rawIa2);
 
-      // (IA1 + IA2) / 4 scales max 120 marks to 30 marks
-      const scaledTestMarks = Number(((effectiveIa1 + effectiveIa2) / 4).toFixed(2));
+      // (IA1 + IA2) / 4 scales max 120 marks to 30 marks (proportional for other maxIa)
+      const scaledTestMarks = maxIa === 60
+        ? Number(((effectiveIa1 + effectiveIa2) / 4).toFixed(2))
+        : Number((((effectiveIa1 + effectiveIa2) / (2 * maxIa)) * 30).toFixed(2));
 
       // Assignment marks out of 20
       const rawAssign = c.assignment;
@@ -156,7 +160,10 @@ export default function GpaPredictorPage() {
         code: c.code,
         name: c.name,
         credits,
+        maxIa,
         ia1: rawIa1,
+        projectedIa1: c.projectedIa1 ?? null,
+        ia1IsPending: isIa1Null,
         ia1IsSynced: c.ia1IsSynced ?? true,
         ia2: rawIa2,
         ia2IsSynced: c.ia2IsSynced ?? false,
@@ -337,7 +344,7 @@ export default function GpaPredictorPage() {
             GPA Predictor
           </h1>
           <p className="text-[11px] sm:text-xs text-slate-400 font-medium mt-0.5">
-            Enter remaining IA2, assignment & estimated SEE to calculate semester GPA
+            Enter pending IA1, remaining IA2, assignment & estimated SEE to calculate semester GPA
           </p>
         </div>
 
@@ -468,9 +475,14 @@ export default function GpaPredictorPage() {
           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
             {courses.map((course, idx) => {
               const pred = analysis?.subjects?.[idx];
+              const maxIa = Number(course.maxIa) || 60;
               const rawIa1 = course.ia1;
               const isIa1Null = rawIa1 === null || rawIa1 === undefined;
               const ia1Display = !isIa1Null ? rawIa1 : null;
+              const projIa1Val =
+                course.projectedIa1 !== undefined && course.projectedIa1 !== null
+                  ? course.projectedIa1
+                  : '';
 
               const rawIa2 = course.ia2;
               const isIa2Null = rawIa2 === null || rawIa2 === undefined;
@@ -482,9 +494,15 @@ export default function GpaPredictorPage() {
 
               const projSeeVal = course.projectedSee !== undefined && course.projectedSee !== null ? course.projectedSee : 40;
 
-              const effectiveIa1 = !isIa1Null ? Number(rawIa1) : 42;
-              const effectiveIa2 = !isIa2Null ? Number(rawIa2) : 44;
-              const scaledIa = ((effectiveIa1 + effectiveIa2) / 4).toFixed(1);
+              const effectiveIa1 = !isIa1Null
+                ? Number(rawIa1)
+                : Number(course.projectedIa1 !== undefined && course.projectedIa1 !== null ? course.projectedIa1 : 42);
+              const effectiveIa2 = !isIa2Null ? Number(rawIa2) : (maxIa === 40 ? 30 : 44);
+              const scaledIa = (
+                pred?.scaledTestMarks !== undefined
+                  ? pred.scaledTestMarks
+                  : (maxIa === 60 ? (effectiveIa1 + effectiveIa2) / 4 : ((effectiveIa1 + effectiveIa2) / (2 * maxIa)) * 30)
+              ).toFixed(1);
 
               return (
                 <tr key={course.code} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors">
@@ -505,16 +523,42 @@ export default function GpaPredictorPage() {
                     {course.credits}
                   </td>
 
-                  {/* IA-1: Portal Locked */}
+                  {/* IA-1: Portal Locked if uploaded, Editable with Pending watermark if not uploaded yet */}
                   <td className="py-2.5 px-2 text-center">
                     {ia1Display !== null ? (
-                      <span className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 inline-block">
+                      <span
+                        title="Synced from portal"
+                        className="font-mono font-bold text-slate-800 dark:text-slate-200 text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 inline-block"
+                      >
                         {ia1Display}
                       </span>
                     ) : (
-                      <span className="font-medium text-slate-400 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 inline-block" title="Unreleased on portal">
-                        Pending
-                      </span>
+                      <div className="inline-flex flex-col items-center">
+                        <div className="relative inline-flex items-center justify-center">
+                          <input
+                            type="number"
+                            min="0"
+                            max={maxIa}
+                            value={projIa1Val}
+                            onChange={(e) =>
+                              handleCourseChange(idx, 'projectedIa1', e.target.value === '' ? null : e.target.value)
+                            }
+                            title="Pending on portal — click to enter estimated IA-1 marks (defaults to 42)"
+                            aria-label={`Pending IA-1 marks for ${course.code}`}
+                            className="peer w-16 px-1.5 py-0.5 text-center rounded-lg bg-amber-50/40 dark:bg-amber-950/20 border border-dashed border-amber-300 dark:border-amber-700/70 font-semibold text-slate-800 dark:text-slate-100 text-xs focus:outline-none focus:border-indigo-500 focus:border-solid focus:bg-white dark:focus:bg-slate-900 transition-colors [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                          />
+                          {projIa1Val === '' && (
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] font-semibold tracking-wide text-amber-600/70 dark:text-amber-400/60 peer-focus:opacity-25 transition-opacity select-none">
+                              Pending
+                            </span>
+                          )}
+                        </div>
+                        {projIa1Val !== '' && (
+                          <span className="text-[8px] font-bold uppercase tracking-wider text-amber-600/75 dark:text-amber-400/70 leading-none mt-0.5 select-none">
+                            Pending
+                          </span>
+                        )}
+                      </div>
                     )}
                   </td>
 
@@ -523,7 +567,7 @@ export default function GpaPredictorPage() {
                     <input
                       type="number"
                       min="0"
-                      max="60"
+                      max={maxIa}
                       placeholder="44"
                       value={ia2Val}
                       onChange={(e) => handleCourseChange(idx, 'ia2', e.target.value === '' ? null : e.target.value)}

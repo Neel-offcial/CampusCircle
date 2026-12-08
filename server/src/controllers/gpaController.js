@@ -312,6 +312,11 @@ export function matchPortalSubject(course, portalSubjects) {
  * Helper to apply scraped portal data to GPA profile (Order-Independent & Strict Null Handling)
  */
 export async function applyPortalDataToGpa(userId, portalData) {
+  const existing = await db.findOne('gpaProfiles', { userId });
+  const existingByCode = new Map(
+    (existing?.courses || []).map((ec) => [normalizeStr(ec.code), ec])
+  );
+
   let coursesToSave = [...DEFAULT_COURSES];
 
   const allPortalSubjects = [
@@ -322,6 +327,7 @@ export async function applyPortalDataToGpa(userId, portalData) {
 
   if (allPortalSubjects.length > 0) {
     coursesToSave = coursesToSave.map(c => {
+      const existingCourse = existingByCode.get(normalizeStr(c.code));
       const match = matchPortalSubject(c, allPortalSubjects);
       if (match) {
         // If not available in portal, strictly treat as null
@@ -336,10 +342,13 @@ export async function applyPortalDataToGpa(userId, portalData) {
           maxIa: match.maxIa || c.maxIa || 60,
           ia1: portalIa1,
           ia1IsSynced: portalIa1 !== null,
-          ia2: portalIa2 !== null ? portalIa2 : c.ia2,
+          // Keep user's pending estimate while IA-1 is still unreleased; clear once official mark lands
+          projectedIa1: portalIa1 !== null ? null : (existingCourse?.projectedIa1 ?? null),
+          ia2: portalIa2 !== null ? portalIa2 : (existingCourse?.ia2 ?? c.ia2),
           ia2IsSynced: portalIa2 !== null,
-          assignment: portalAssign !== null ? portalAssign : c.assignment,
+          assignment: portalAssign !== null ? portalAssign : (existingCourse?.assignment ?? c.assignment),
           assignmentIsSynced: portalAssign !== null,
+          projectedSee: existingCourse?.projectedSee ?? c.projectedSee,
           attendancePct: portalPct !== null ? portalPct : c.attendancePct,
           conducted: match.conducted || 0,
           present: match.present || 0,
@@ -350,12 +359,16 @@ export async function applyPortalDataToGpa(userId, portalData) {
       return {
         ...c,
         ia1: null,
-        ia1IsSynced: false
+        ia1IsSynced: false,
+        projectedIa1: existingCourse?.projectedIa1 ?? null,
+        ia2: existingCourse?.ia2 ?? c.ia2,
+        assignment: existingCourse?.assignment ?? c.assignment,
+        projectedSee: existingCourse?.projectedSee ?? c.projectedSee
       };
     });
+  } else if (existing?.courses?.length > 0) {
+    coursesToSave = existing.courses;
   }
-
-  const existing = await db.findOne('gpaProfiles', { userId });
 
   const payload = {
     userId,
@@ -503,6 +516,7 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5, cgpaOptio
       credits,
       maxIa,
       ia1: rawIa1, // preserves exact portal value: null or number
+      projectedIa1: course.projectedIa1 ?? null,
       ia1IsPending: isIa1Null,
       ia1IsSynced: course.ia1IsSynced ?? false,
       ia2: rawIa2,

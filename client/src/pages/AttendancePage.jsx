@@ -26,6 +26,30 @@ const DAY_SHORT = {
   Saturday: 'Sat'
 };
 
+const SUBJECT_CODE_ALIASES = {
+  BAINB501: 'BAICB501',
+  BAICB501: 'BAICB501',
+  BAINB501L: 'BAICB501L',
+  BAICB501L: 'BAICB501L',
+  BSTQAB515: 'BSTQAB515A',
+  BSTQB515A: 'BSTQAB515A',
+  BSTQAB515A: 'BSTQAB515A',
+  BSIPK588: 'BASDPK588',
+  BASDPK588: 'BASDPK588'
+};
+
+function normalizeSubjectCode(code) {
+  if (!code) return '';
+  const cleaned = String(code).trim().toUpperCase().replace(/\s+/g, '');
+  return SUBJECT_CODE_ALIASES[cleaned] || cleaned;
+}
+
+function isLabSubject(sub) {
+  const code = String(sub?.code || '').trim().toUpperCase();
+  const name = String(sub?.name || sub?.subject || '').toLowerCase();
+  return Boolean(sub?.isLab) || sub?.section === 'laboratory' || code.endsWith('L') || name.includes('lab');
+}
+
 export default function AttendancePage() {
   const { user } = useAuth();
   const [attendance, setAttendance] = useState(null);
@@ -77,6 +101,36 @@ export default function AttendancePage() {
     if (!c.batch || c.batch === 'ALL') return true;
     return c.batch === userBatch;
   });
+
+  const allAttendanceSubjects = attendance?.subjects?.length
+    ? attendance.subjects
+    : [
+        ...(attendance?.theory || []),
+        ...(attendance?.laboratory || []),
+        ...(attendance?.electives || [])
+      ];
+
+  const getAttendanceForClass = (cls) => {
+    if (!cls || cls.isBreak) return null;
+    const targetCode = normalizeSubjectCode(cls.code);
+    if (targetCode) {
+      const byCode = allAttendanceSubjects.find(
+        (sub) => normalizeSubjectCode(sub.code) === targetCode
+      );
+      if (byCode) return byCode;
+    }
+
+    const targetName = String(cls.subject || '').trim().toLowerCase();
+    if (!targetName) return null;
+    const clsIsLab = isLabSubject(cls);
+    return (
+      allAttendanceSubjects.find(
+        (sub) =>
+          isLabSubject(sub) === clsIsLab &&
+          String(sub.name || '').trim().toLowerCase() === targetName
+      ) || null
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -366,6 +420,8 @@ export default function AttendancePage() {
                 );
               }
 
+              const subjectAtt = getAttendanceForClass(c);
+
               return (
                 <div
                   key={i}
@@ -384,6 +440,26 @@ export default function AttendancePage() {
                         <strong className="text-slate-800 dark:text-slate-100 font-semibold truncate">
                           {c.subject}
                         </strong>
+                        {subjectAtt && (
+                          <span
+                            title={
+                              subjectAtt.isZeroConducted || subjectAtt.percentage === null
+                                ? 'No classes conducted yet'
+                                : `${subjectAtt.present}/${subjectAtt.conducted} attended`
+                            }
+                            className={`text-[10px] font-bold px-1.5 py-[1px] rounded leading-tight ${
+                              subjectAtt.isZeroConducted || subjectAtt.percentage === null
+                                ? 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                                : subjectAtt.percentage >= 75
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60'
+                                : 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 border border-rose-200/60 dark:border-rose-800/60'
+                            }`}
+                          >
+                            {subjectAtt.isZeroConducted || subjectAtt.percentage === null
+                              ? 'N/A'
+                              : `${subjectAtt.percentage}%`}
+                          </span>
+                        )}
                         {c.code && (
                           <span className="text-[10px] font-mono text-slate-400 bg-white dark:bg-slate-800 px-1 rounded border border-slate-200 dark:border-slate-700">
                             {c.code}
