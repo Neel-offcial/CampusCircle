@@ -20,8 +20,6 @@ import { useAuth } from '../context/AuthContext';
 import TimetableImporterModal from './TimetableImporterModal';
 
 export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload' }) {
-  if (!isOpen) return null;
-
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'upload'); // 'upload' | 'applications'
   const [applications, setApplications] = useState([]);
@@ -30,6 +28,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [showTimetableEditor, setShowTimetableEditor] = useState(false);
+  const [syncingDocId, setSyncingDocId] = useState(null);
 
   // Sync tab when initialTab changes or modal opens
   useEffect(() => {
@@ -52,8 +51,12 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
-    loadAdminData();
-  }, [activeTab]);
+    if (isOpen) {
+      loadAdminData();
+    }
+  }, [activeTab, isOpen]);
+
+  if (!isOpen) return null;
 
   async function loadAdminData() {
     setLoading(true);
@@ -458,15 +461,43 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                         </p>
                       </div>
                     </div>
-                    <a
-                      href={resolveAssetUrl(doc.fileUrl)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 flex items-center gap-1"
-                    >
-                      <Download size={12} />
-                      <span>Download</span>
-                    </a>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {doc.type === 'timetable' && (
+                        <button
+                          type="button"
+                          disabled={syncingDocId === doc._id}
+                          onClick={async () => {
+                            setSyncingDocId(doc._id);
+                            setMessage('');
+                            try {
+                              const res = await api.post(`/attendance/timetable/parse-document/${doc._id}`, {
+                                department: doc.department,
+                                semester: doc.semester,
+                                section: doc.section || uploadData.section || 'C'
+                              });
+                              setMessage(res.data.message);
+                            } catch (err) {
+                              setMessage(err.response?.data?.message || 'Failed to extract timetable cards from PDF.');
+                            } finally {
+                              setSyncingDocId(null);
+                            }
+                          }}
+                          className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white flex items-center gap-1"
+                        >
+                          <Sparkles size={11} />
+                          <span>{syncingDocId === doc._id ? 'Extracting...' : 'Update Cards'}</span>
+                        </button>
+                      )}
+                      <a
+                        href={resolveAssetUrl(doc.fileUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 flex items-center gap-1"
+                      >
+                        <Download size={12} />
+                        <span>Download</span>
+                      </a>
+                    </div>
                   </div>
                 ))}
               </div>

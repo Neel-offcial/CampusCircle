@@ -5,6 +5,7 @@ import {
   getTimetable,
   listTimetables,
   parseTimetablePdf,
+  parseExistingTimetableDoc,
   saveTimetable,
   crawlerSyncAtriaPortal
 } from '../controllers/attendanceController.js';
@@ -21,6 +22,7 @@ router.post('/portal-login-sync', crawlerSyncAtriaPortal);
 router.get('/timetable', getTimetable);
 router.get('/timetables', listTimetables);
 router.post('/timetable/parse-pdf', requireCR, upload.single('file'), parseTimetablePdf);
+router.post('/timetable/parse-document/:docId', requireCR, parseExistingTimetableDoc);
 router.put('/timetable', requireCR, saveTimetable);
 
 export default router;

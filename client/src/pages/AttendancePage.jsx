@@ -63,23 +63,36 @@ export default function AttendancePage() {
   const [pinnedTimetable, setPinnedTimetable] = useState(null); // Official uploaded timetable doc
   const [importerOpen, setImporterOpen] = useState(false);
 
-  const canEditTimetable =
-    user?.role === 'cr' ||
+  const isAdminUser =
     user?.role === 'admin' ||
     ['neel_dev', 'neel', 'neel_cse22'].includes(user?.username);
+
+  const canEditTimetable = user?.role === 'cr' || isAdminUser;
+
+  const [viewDept, setViewDept] = useState(user?.department || 'Computer Science and Engineering');
+  const [viewSem, setViewSem] = useState(user?.semester || 'V');
+  const [viewSec, setViewSec] = useState(user?.section || 'C');
 
   // Day-of-Week selector (defaults to current day of the week)
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const initialDay = WEEKDAYS.includes(todayName) ? todayName : 'Monday';
   const [selectedDay, setSelectedDay] = useState(initialDay);
 
-  const loadData = async () => {
+  const loadData = async (targetClass = null) => {
     try {
-      const deptQuery = user?.department ? `&department=${encodeURIComponent(user.department)}` : '';
-      const semQuery = user?.semester ? `&semester=${encodeURIComponent(user.semester)}` : '';
+      const targetDept = targetClass?.department ?? viewDept ?? user?.department ?? '';
+      const targetSem = targetClass?.semester ?? viewSem ?? user?.semester ?? '';
+      const targetSec = targetClass?.section ?? viewSec ?? user?.section ?? '';
+
+      const deptQuery = targetDept ? `&department=${encodeURIComponent(targetDept)}` : '';
+      const semQuery = targetSem ? `&semester=${encodeURIComponent(targetSem)}` : '';
+      const ttParams = isAdminUser && targetDept
+        ? `?department=${encodeURIComponent(targetDept)}&semester=${encodeURIComponent(targetSem)}&section=${encodeURIComponent(targetSec)}`
+        : '';
+
       const [attRes, timeRes, docsRes] = await Promise.all([
         api.get('/attendance'),
-        api.get('/attendance/timetable'),
+        api.get(`/attendance/timetable${ttParams}`),
         api.get(`/admin/academic-documents?type=timetable${deptQuery}${semQuery}`).catch(() => ({ data: { documents: [] } }))
       ]);
       setAttendance(attRes.data);
@@ -385,8 +398,60 @@ export default function AttendancePage() {
             )}
           </div>
 
-          {/* Day of Week Selector Pills */}
-          <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto max-w-full">
+          {/* Day of Week Selector Pills + Admin Class Switcher */}
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdminUser && (
+              <div className="flex items-center gap-1.5 text-[11px]">
+                <select
+                  value={viewDept}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setViewDept(next);
+                    loadData({ department: next, semester: viewSem, section: viewSec });
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200 max-w-[140px]"
+                  title="Preview Department Timetable"
+                >
+                  <option value="Computer Science and Engineering">CSE</option>
+                  <option value="Information Science and Engineering">ISE</option>
+                  <option value="Artificial Intelligence and Machine Learning">AIML</option>
+                  <option value="Electronics and Communication Engineering">ECE</option>
+                  <option value="Electrical and Electronics Engineering">EEE</option>
+                  <option value="Mechanical Engineering">ME</option>
+                  <option value="Civil Engineering">Civil</option>
+                </select>
+                <select
+                  value={viewSem}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setViewSem(next);
+                    loadData({ department: viewDept, semester: next, section: viewSec });
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200"
+                  title="Preview Semester"
+                >
+                  {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].map((s) => (
+                    <option key={s} value={s}>Sem {s}</option>
+                  ))}
+                </select>
+                <select
+                  value={viewSec}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setViewSec(next);
+                    loadData({ department: viewDept, semester: viewSem, section: next });
+                  }}
+                  className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200"
+                  title="Preview Section"
+                >
+                  {['A', 'B', 'C', 'D'].map((sec) => (
+                    <option key={sec} value={sec}>Sec {sec}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto max-w-full">
             {WEEKDAYS.map((day) => {
               const isSelected = selectedDay === day;
               const isToday = todayName === day;
@@ -408,6 +473,7 @@ export default function AttendancePage() {
                 </button>
               );
             })}
+            </div>
           </div>
         </div>
 
@@ -615,9 +681,16 @@ export default function AttendancePage() {
         isOpen={importerOpen}
         onClose={() => setImporterOpen(false)}
         user={user}
-        onSaved={() => {
-          loadData();
-          setSyncMessage('✓ Interactive class timetable updated!');
+        onSaved={(tt) => {
+          if (isAdminUser && tt) {
+            setViewDept(tt.department);
+            setViewSem(tt.semester);
+            setViewSec(tt.section);
+            loadData({ department: tt.department, semester: tt.semester, section: tt.section });
+          } else {
+            loadData();
+          }
+          setSyncMessage(`✓ Interactive class timetable updated for ${tt?.department || ''} Sem ${tt?.semester || ''} Sec ${tt?.section || ''}!`);
           setTimeout(() => setSyncMessage(''), 4500);
         }}
       />

@@ -1,4 +1,6 @@
 import fs from 'fs';
+import path from 'path';
+import { CONFIG } from '../config/index.js';
 import { db } from '../db/db.js';
 import { fetchAtriaPortalRecords } from '../services/atriaPortalService.js';
 import { parseTimetableWithGemini } from '../services/timetableParserService.js';
@@ -571,6 +573,78 @@ export async function saveTimetable(req, res) {
   } catch (err) {
     console.error('[Timetable] Save error:', err);
     res.status(500).json({ message: 'Failed to save class timetable.' });
+  }
+}
+
+export async function parseExistingTimetableDoc(req, res) {
+  try {
+    const doc = await db.findById('academicDocuments', req.params.docId);
+    if (!doc) {
+      return res.status(404).json({ message: 'Academic document not found.' });
+    }
+
+    const target = resolveTargetClass(req.user, {
+      department: req.body.department || doc.department,
+      semester: req.body.semester || doc.semester,
+      section: req.body.section || doc.section || 'C'
+    });
+
+    if (!canManageClassTimetable(req.user, target)) {
+      return res.status(403).json({
+        message: 'CR accounts can only apply timetables for their assigned class.'
+      });
+    }
+
+    let fileBuffer = null;
+    if (doc.fileUrl && /^https?:\/\//i.test(doc.fileUrl)) {
+      const resp = await fetch(doc.fileUrl, { signal: AbortSignal.timeout(30000) });
+      if (!resp.ok) {
+        return res.status(502).json({ message: 'Failed to download stored timetable PDF from object storage.' });
+      }
+      fileBuffer = Buffer.from(await resp.arrayBuffer());
+    } else if (doc.filename) {
+      const localPath = path.join(CONFIG.UPLOAD_DIR, doc.filename);
+      if (fs.existsSync(localPath)) {
+        fileBuffer = fs.readFileSync(localPath);
+      }
+    }
+
+    if (!fileBuffer) {
+      return res.status(404).json({ message: 'Stored timetable PDF file is unavailable.' });
+    }
+
+    const parsedTimetable = await parseTimetableWithGemini({
+      buffer: fileBuffer,
+      mimeType: doc.mimeType || 'application/pdf',
+      department: target.department,
+      semester: target.semester,
+      section: target.section,
+      academicYear: doc.academicYear || '2026-27'
+    });
+
+    const publishedTimetable = await upsertTimetableRecord(req.user, {
+      ...parsedTimetable,
+      department: target.department,
+      semester: target.semester,
+      section: target.section,
+      pdfUrl: doc.fileUrl
+    });
+
+    if (req.io) {
+      req.io.emit('timetable:updated', {
+        department: target.department,
+        semester: target.semester,
+        section: target.section
+      });
+    }
+
+    res.json({
+      message: `✓ Extracted PDF and updated interactive timetable cards for ${target.department} • Sem ${target.semester} • Sec ${target.section}!`,
+      timetable: publishedTimetable
+    });
+  } catch (err) {
+    console.error('[Timetable] Parse existing doc error:', err);
+    res.status(500).json({ message: err.message || 'Failed to parse stored timetable PDF.' });
   }
 }
 

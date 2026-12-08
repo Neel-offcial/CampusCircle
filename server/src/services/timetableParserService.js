@@ -3,9 +3,8 @@
  */
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const CANDIDATE_MODELS = [
-  'gemini-3.5-flash',
   'gemini-3.5-flash-lite',
-  'gemini-3.8-flash',
+  'gemini-3.5-flash',
   'gemini-flash-latest'
 ];
 const VALID_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -85,9 +84,10 @@ export async function parseTimetableWithGemini({
     throw new Error('Empty file buffer received for timetable parsing.');
   }
 
-  const prompt = `Extract the complete weekly class timetable from this college timetable document into strict JSON.
+  const prompt = `Extract the weekly class timetable from this college timetable document into strict JSON.
 
-Target Class Context (use as hints if missing or ambiguous):
+CRITICAL — Target Class Selection:
+If this document contains multiple branches, semesters, or sections, extract ONLY the timetable page/section matching:
 - Department: ${department || 'From document'}
 - Semester: ${semester || 'From document'}
 - Section: ${section || 'From document'}
@@ -134,7 +134,7 @@ Rules:
         const response = await fetch(`${GEMINI_API_BASE}/${model}:generateContent?key=${apiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          signal: AbortSignal.timeout(45000),
+          signal: AbortSignal.timeout(90000),
           body: JSON.stringify({
             contents: [
               {
