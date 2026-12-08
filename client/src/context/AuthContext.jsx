@@ -3,6 +3,8 @@ import api from '../services/api';
 
 const AuthContext = createContext(null);
 
+const GUEST_TOKEN_KEY = 'campuscircle_guest_token';
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('campuscircle_user');
@@ -11,40 +13,130 @@ export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => localStorage.getItem('campuscircle_token'));
   const [loading, setLoading] = useState(true);
 
+  // Server-backed 15-second guest preview state
+  const [guestExpiresAt, setGuestExpiresAt] = useState(null);
+  const [guestRemainingSeconds, setGuestRemainingSeconds] = useState(15);
+  const [guestExpired, setGuestExpired] = useState(false);
+  const [guestSessionReady, setGuestSessionReady] = useState(() => Boolean(localStorage.getItem('campuscircle_token')));
+  const [authGateOpen, setAuthGateOpen] = useState(false);
+  const [authGateReason, setAuthGateReason] = useState('');
+
   useEffect(() => {
-    async function verifyUser() {
+    let active = true;
+    async function verifyUserOrGuest() {
       if (token) {
         try {
           const res = await api.get('/auth/me');
+          if (!active) return;
           setUser(res.data.user);
           localStorage.setItem('campuscircle_user', JSON.stringify(res.data.user));
+          setGuestExpired(false);
+          setAuthGateOpen(false);
+          setGuestSessionReady(true);
         } catch (err) {
           console.error('Session expired or invalid:', err);
           logout();
         }
+        if (active) setLoading(false);
+        return;
       }
-      setLoading(false);
+
+      // Start or resume server-signed 15s guest preview (never resets on refresh)
+      try {
+        const storedGuest = localStorage.getItem(GUEST_TOKEN_KEY);
+        const res = await api.post(
+          '/auth/guest-session',
+          {},
+          { headers: storedGuest ? { 'X-Guest-Token': storedGuest } : {} }
+        );
+        if (!active) return;
+        const { guestToken, expiresAt, remainingMs, expired } = res.data;
+        if (guestToken) {
+          localStorage.setItem(GUEST_TOKEN_KEY, guestToken);
+        }
+        setGuestExpiresAt(expiresAt);
+        setGuestRemainingSeconds(Math.ceil((remainingMs || 0) / 1000));
+        if (expired || remainingMs <= 0) {
+          setGuestExpired(true);
+          setAuthGateOpen(true);
+        } else {
+          setGuestExpired(false);
+        }
+      } catch {
+        if (!active) return;
+        const fallbackExp = Date.now() + 15000;
+        setGuestExpiresAt(fallbackExp);
+        setGuestRemainingSeconds(15);
+      } finally {
+        if (active) {
+          setGuestSessionReady(true);
+          setLoading(false);
+        }
+      }
     }
-    verifyUser();
+    verifyUserOrGuest();
+    return () => {
+      active = false;
+    };
   }, [token]);
+
+  // Live 15s countdown synchronized to server-signed expiresAt
+  useEffect(() => {
+    if (token || !guestExpiresAt) return;
+    const tick = () => {
+      const remMs = Math.max(0, guestExpiresAt - Date.now());
+      setGuestRemainingSeconds(Math.ceil(remMs / 1000));
+      if (remMs <= 0) {
+        setGuestExpired(true);
+        setAuthGateOpen(true);
+      }
+    };
+    tick();
+    const timer = setInterval(tick, 250);
+    return () => clearInterval(timer);
+  }, [token, guestExpiresAt]);
+
+  // Lock immediately if backend reports GUEST_PREVIEW_EXPIRED
+  useEffect(() => {
+    const onGuestExpired = () => {
+      if (!localStorage.getItem('campuscircle_token')) {
+        setGuestRemainingSeconds(0);
+        setGuestExpired(true);
+        setAuthGateOpen(true);
+      }
+    };
+    window.addEventListener('campuscircle:guest-expired', onGuestExpired);
+    return () => window.removeEventListener('campuscircle:guest-expired', onGuestExpired);
+  }, []);
+
+  const clearGuestStateOnAuth = () => {
+    localStorage.removeItem(GUEST_TOKEN_KEY);
+    setGuestExpiresAt(null);
+    setGuestExpired(false);
+    setAuthGateOpen(false);
+    setAuthGateReason('');
+    setGuestSessionReady(true);
+  };
 
   const login = async (username, password) => {
     const res = await api.post('/auth/login', { username, password });
     const { token: newToken, user: newUser } = res.data;
-    setToken(newToken);
-    setUser(newUser);
     localStorage.setItem('campuscircle_token', newToken);
     localStorage.setItem('campuscircle_user', JSON.stringify(newUser));
+    setToken(newToken);
+    setUser(newUser);
+    clearGuestStateOnAuth();
     return newUser;
   };
 
   const register = async (userData) => {
     const res = await api.post('/auth/register/complete', userData);
     const { token: newToken, user: newUser } = res.data;
-    setToken(newToken);
-    setUser(newUser);
     localStorage.setItem('campuscircle_token', newToken);
     localStorage.setItem('campuscircle_user', JSON.stringify(newUser));
+    setToken(newToken);
+    setUser(newUser);
+    clearGuestStateOnAuth();
     return newUser;
   };
 
@@ -56,10 +148,11 @@ export function AuthProvider({ children }) {
   const completeRegister = async (otpData) => {
     const res = await api.post('/auth/register/complete', otpData);
     const { token: newToken, user: newUser } = res.data;
-    setToken(newToken);
-    setUser(newUser);
     localStorage.setItem('campuscircle_token', newToken);
     localStorage.setItem('campuscircle_user', JSON.stringify(newUser));
+    setToken(newToken);
+    setUser(newUser);
+    clearGuestStateOnAuth();
     return newUser;
   };
 
@@ -68,6 +161,19 @@ export function AuthProvider({ children }) {
     setUser(null);
     localStorage.removeItem('campuscircle_token');
     localStorage.removeItem('campuscircle_user');
+  };
+
+  const requireAuthForAction = (reason = 'Sign in or register to interact with CampusCircle.') => {
+    if (Boolean(token && user)) return true;
+    setAuthGateReason(reason);
+    setAuthGateOpen(true);
+    return false;
+  };
+
+  const closeAuthGate = () => {
+    if (guestExpired) return; // Non-dismissible after 15s preview expires
+    setAuthGateOpen(false);
+    setAuthGateReason('');
   };
 
   const updateProfile = async (updatedFields) => {
@@ -97,6 +203,17 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: Boolean(token && user),
         isVerified: Boolean(user?.isVerified),
+        guestRemainingSeconds,
+        guestExpired,
+        guestSessionReady,
+        authGateOpen,
+        authGateReason,
+        requireAuthForAction,
+        openAuthModal: (reason = '') => {
+          setAuthGateReason(reason);
+          setAuthGateOpen(true);
+        },
+        closeAuthGate,
         login,
         register,
         initiateRegister,

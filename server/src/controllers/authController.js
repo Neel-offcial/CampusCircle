@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/db.js';
 import { CONFIG } from '../config/index.js';
 import { hashEmail, hashPassword, comparePassword, generateOtp } from '../utils/crypto.js';
@@ -327,4 +328,69 @@ export async function updateProfile(req, res) {
     console.error('[Auth] Update profile error:', err);
     res.status(500).json({ message: 'Failed to update profile.' });
   }
+}
+
+const GUEST_PREVIEW_DURATION_MS = 15 * 1000;
+
+/**
+ * Issues or resumes a server-signed 15-second guest preview token.
+ * Refreshing or changing routes sends back the existing token and preserves expiresAt
+ * without resetting the 15-second window.
+ */
+export function issueOrResumeGuestSession(req, res) {
+  const incomingToken =
+    req.headers['x-guest-token'] ||
+    req.body?.guestToken ||
+    (req.headers.cookie || '')
+      .split(';')
+      .map((c) => c.trim())
+      .find((c) => c.startsWith('campuscircle_guest='))
+      ?.split('=')[1];
+
+  if (incomingToken) {
+    try {
+      const decoded = jwt.verify(decodeURIComponent(incomingToken), CONFIG.JWT_SECRET);
+      if (decoded.type === 'guest' && decoded.startedAt && decoded.expiresAt) {
+        const remainingMs = Math.max(0, Number(decoded.expiresAt) - Date.now());
+        return res.json({
+          guestToken: incomingToken,
+          startedAt: decoded.startedAt,
+          expiresAt: decoded.expiresAt,
+          remainingMs,
+          expired: remainingMs === 0
+        });
+      }
+    } catch {
+      // Invalid or stale token signature -> issue a fresh session below
+    }
+  }
+
+  const startedAt = Date.now();
+  const expiresAt = startedAt + GUEST_PREVIEW_DURATION_MS;
+  const guestToken = jwt.sign(
+    {
+      type: 'guest',
+      guestId: uuidv4(),
+      startedAt,
+      expiresAt
+    },
+    CONFIG.JWT_SECRET,
+    { expiresIn: '24h' }
+  );
+
+  const isProd = process.env.NODE_ENV === 'production';
+  res.cookie('campuscircle_guest', guestToken, {
+    httpOnly: true,
+    sameSite: isProd ? 'none' : 'lax',
+    secure: isProd,
+    maxAge: 24 * 60 * 60 * 1000
+  });
+
+  res.json({
+    guestToken,
+    startedAt,
+    expiresAt,
+    remainingMs: GUEST_PREVIEW_DURATION_MS,
+    expired: false
+  });
 }

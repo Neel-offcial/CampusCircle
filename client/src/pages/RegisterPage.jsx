@@ -1,9 +1,13 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Lock, User, Mail, AlertCircle, ArrowRight, CheckCircle2, RefreshCw, KeyRound, ArrowLeft, ShieldCheck, ExternalLink, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function RegisterPage() {
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') || '/';
+  const redirectTarget =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/';
   const [step, setStep] = useState(1); // 1 = Details & Email, 2 = OTP Verification
   const [formData, setFormData] = useState({
     username: '',
@@ -84,7 +88,7 @@ export default function RegisterPage() {
         email: formData.email.trim().toLowerCase(),
         otp: otp.trim()
       });
-      navigate('/');
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid or expired OTP code.');
     } finally {
@@ -374,7 +378,10 @@ export default function RegisterPage() {
 
         <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-6">
           Already registered?{' '}
-          <Link to="/login" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+          <Link
+            to={`/login?redirect=${encodeURIComponent(redirectTarget)}`}
+            className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+          >
             Log in
           </Link>
         </p>

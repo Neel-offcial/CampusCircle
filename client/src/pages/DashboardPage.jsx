@@ -22,7 +22,7 @@ import SuperAdminModal from '../components/SuperAdminModal';
 import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function DashboardPage() {
-  const { user } = useAuth();
+  const { user, isAuthenticated, requireAuthForAction, openAuthModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedEventId = searchParams.get('event');
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -155,27 +155,28 @@ export default function DashboardPage() {
   })();
 
   useEffect(() => {
-    // 1. Fetch user enrolled groups
-    api.get('/groups/my-groups')
-      .then((res) => setMyGroups(res.data.groups || []))
-      .catch(() => {})
-      .finally(() => setLoadingGroups(false));
-
-    // 2. Fetch events for Happening on Campus
+    // Publicly previewable feeds (protected writes & expiry enforced on server)
     api.get('/feed/events')
       .then((res) => setEvents(res.data.events || []))
       .catch(() => {});
 
-    // 3. Fetch upcoming IA schedule
-    api.get('/exams/schedule')
-      .then((res) => setExamSchedule(res.data.schedule || null))
-      .catch(() => {});
-
-    // 4. Fetch selected listings for Campus Marketplace banner
     api.get('/marketplace/listings?sort=popular')
       .then((res) => setFeaturedListings((res.data.listings || []).slice(0, 4)))
       .catch(() => {});
-  }, []);
+
+    if (isAuthenticated) {
+      api.get('/groups/my-groups')
+        .then((res) => setMyGroups(res.data.groups || []))
+        .catch(() => {})
+        .finally(() => setLoadingGroups(false));
+
+      api.get('/exams/schedule')
+        .then((res) => setExamSchedule(res.data.schedule || null))
+        .catch(() => {});
+    } else {
+      setLoadingGroups(false);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!focusedEventId || events.length === 0) return;
@@ -250,6 +251,7 @@ export default function DashboardPage() {
 
   // RSVP Handler
   const handleRsvp = async (eventId, status) => {
+    if (!requireAuthForAction('Sign in to RSVP and join campus events.')) return;
     try {
       const res = await api.post(`/feed/events/${eventId}/rsvp`, { status });
       setEvents((prev) =>
@@ -480,6 +482,29 @@ export default function DashboardPage() {
       )}
 
       {/* ============================================================== */}
+      {/* 2 & 3. ACADEMIC IA + MY GROUPS (AUTHENTICATED ONLY)            */}
+      {/* ============================================================== */}
+      {!isAuthenticated ? (
+        <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-indigo-200/70 dark:border-indigo-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Unlock Your Class Timetable, Upcoming IA &amp; Study Groups
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Sign in with your campus account to view personalized IA schedules, live attendance, and joined groups.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => openAuthModal('Sign in to unlock your personal academic schedule & groups.')}
+            className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            Sign In to Unlock
+          </button>
+        </div>
+      ) : (
+        <>
+      {/* ============================================================== */}
       {/* 2. COMPACT UPCOMING IA SECTION (CLICK ENTRY TO REVEAL DATE)    */}
       {/* ============================================================== */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
@@ -596,6 +621,8 @@ export default function DashboardPage() {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* ============================================================== */}
       {/* 4. CAMPUS MARKETPLACE BANNER WITH CLICKABLE POST PREVIEWS      */}

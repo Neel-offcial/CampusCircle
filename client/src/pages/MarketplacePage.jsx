@@ -30,7 +30,7 @@ import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function MarketplacePage() {
-  const { user } = useAuth();
+  const { user, isAuthenticated, requireAuthForAction } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedListingId = searchParams.get('listing');
 
@@ -88,11 +88,15 @@ export default function MarketplacePage() {
 
   useEffect(() => {
     loadListings();
-  }, [selectedCategory, searchQuery, sortBy]);
+  }, [selectedCategory, searchQuery, sortBy, isAuthenticated]);
 
   useEffect(() => {
-    loadConversations();
-  }, []);
+    if (isAuthenticated) {
+      loadConversations();
+    } else {
+      setConversations([]);
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (!selectedListingId) {
@@ -113,6 +117,7 @@ export default function MarketplacePage() {
 
   // Open / Start an Anonymous Inquiry with Seller
   const handleStartInquiry = async (listing) => {
+    if (!requireAuthForAction('Sign in to message campus sellers anonymously.')) return;
     try {
       const res = await api.post(`/marketplace/listings/${listing._id}/inquire`, {
         initialMessage: `Hi! I am interested in your listing: "${listing.title}". Is it available?`
@@ -215,7 +220,10 @@ export default function MarketplacePage() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => setCreateModalOpen(true)}
+            onClick={() => {
+              if (!requireAuthForAction('Sign in to post an item or gig in the Campus Marketplace.')) return;
+              setCreateModalOpen(true);
+            }}
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5"
           >
             <Plus size={14} />
@@ -223,7 +231,10 @@ export default function MarketplacePage() {
           </button>
 
           <button
-            onClick={() => setInboxOpen(true)}
+            onClick={() => {
+              if (!requireAuthForAction('Sign in to view your anonymous seller inquiries.')) return;
+              setInboxOpen(true);
+            }}
             className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold text-xs transition-colors flex items-center gap-1.5"
           >
             <Lock size={13} className="text-emerald-500" />

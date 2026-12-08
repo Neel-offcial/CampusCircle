@@ -6,7 +6,8 @@ import {
   sendEduOtp,
   verifyEduOtp,
   getMe,
-  updateProfile
+  updateProfile,
+  issueOrResumeGuestSession
 } from '../controllers/authController.js';
 import { authenticate } from '../middleware/auth.js';
 
@@ -16,6 +17,7 @@ const router = express.Router();
 router.post('/register/initiate', initiateRegistration);
 router.post('/register/complete', completeRegistration);
 router.post('/login', login);
+router.post('/guest-session', issueOrResumeGuestSession);
 
 // Authenticated Routes
 router.get('/me', authenticate, getMe);

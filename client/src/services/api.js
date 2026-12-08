@@ -29,12 +29,17 @@ const api = axios.create({
   }
 });
 
-// Request interceptor to attach JWT token
+// Request interceptor to attach JWT token (or short-lived guest preview token)
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('campuscircle_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    } else {
+      const guestToken = localStorage.getItem('campuscircle_guest_token');
+      if (guestToken) {
+        config.headers['X-Guest-Token'] = guestToken;
+      }
     }
     return config;
   },
@@ -46,8 +51,11 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      // If unauthorized, clear token if expired
-      if (window.location.pathname !== '/login' && window.location.pathname !== '/register') {
+      const code = error.response?.data?.code;
+      const hadToken = Boolean(localStorage.getItem('campuscircle_token'));
+      if (code === 'GUEST_PREVIEW_EXPIRED' && !hadToken) {
+        window.dispatchEvent(new CustomEvent('campuscircle:guest-expired'));
+      } else if (hadToken && window.location.pathname !== '/login' && window.location.pathname !== '/register') {
         localStorage.removeItem('campuscircle_token');
         localStorage.removeItem('campuscircle_user');
       }

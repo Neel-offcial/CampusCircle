@@ -23,7 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
-  const { user, logout, isVerified } = useAuth();
+  const { user, isAuthenticated, guestRemainingSeconds, requireAuthForAction, openAuthModal, logout, isVerified } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
@@ -159,6 +159,7 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
           <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 mb-2.5">Share notes & discuss labs</p>
           <button
             onClick={() => {
+              if (!requireAuthForAction('Sign in to create a campus study group.')) return;
               if (onItemClick) onItemClick();
               onOpenCreateGroup();
             }}
@@ -187,40 +188,59 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
           </button>
         </div>
 
-        {/* Current User Pill */}
-        <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <img
-              src={user?.avatarUrl || 'https://api.dicebear.com/7.x/initials/svg?seed=Student'}
-              alt={user?.fullName}
-              className="w-9 h-9 rounded-full object-cover border border-indigo-200 dark:border-indigo-800 flex-shrink-0"
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1">
-                <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                  {user?.fullName?.split(' ')[0]}
-                </p>
-                {isVerified && (
-                  <ShieldCheck size={13} className="text-emerald-500 flex-shrink-0" title="Verified Student" />
-                )}
-              </div>
-              <p className="text-[10px] text-slate-400 truncate">
-                {user?.department?.split(' ')[0] || 'CSE'} • {user?.semester}
-              </p>
+        {/* Current User Pill or Guest Status */}
+        {!isAuthenticated ? (
+          <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-slate-800 dark:text-slate-100">Guest Preview</span>
+              <span className="font-mono font-bold text-amber-600 dark:text-amber-400">{guestRemainingSeconds}s left</span>
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (onItemClick) onItemClick();
+                openAuthModal('Sign in or create an account to unlock all CampusCircle features.');
+              }}
+              className="w-full py-1.5 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
+            >
+              Sign In / Join
+            </button>
           </div>
-          <button
-            onClick={() => {
-              if (onItemClick) onItemClick();
-              logout();
-              navigate('/login');
-            }}
-            className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-            title="Sign out"
-          >
-            <LogOut size={16} />
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center justify-between p-2 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={user?.avatarUrl || 'https://api.dicebear.com/7.x/initials/svg?seed=Student'}
+                alt={user?.fullName}
+                className="w-9 h-9 rounded-full object-cover border border-indigo-200 dark:border-indigo-800 flex-shrink-0"
+              />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                    {user?.fullName?.split(' ')[0]}
+                  </p>
+                  {isVerified && (
+                    <ShieldCheck size={13} className="text-emerald-500 flex-shrink-0" title="Verified Student" />
+                  )}
+                </div>
+                <p className="text-[10px] text-slate-400 truncate">
+                  {user?.department?.split(' ')[0] || 'CSE'} • {user?.semester}
+                </p>
+              </div>
+            </div>
+            <button
+              onClick={() => {
+                if (onItemClick) onItemClick();
+                logout();
+                navigate('/login');
+              }}
+              className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

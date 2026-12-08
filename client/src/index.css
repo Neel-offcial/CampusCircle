@@ -3,6 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
   body {
     @apply bg-[#f8fafc] text-slate-800 dark:bg-[#0b0f17] dark:text-slate-100 transition-colors duration-200;
   }

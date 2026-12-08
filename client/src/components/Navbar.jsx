@@ -36,7 +36,15 @@ import {
 } from '../services/pushNotification';
 
 export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery, onToggleMobileMenu }) {
-  const { user, isVerified, updateProfile, logout } = useAuth();
+  const {
+    user,
+    isAuthenticated,
+    isVerified,
+    guestRemainingSeconds,
+    openAuthModal,
+    updateProfile,
+    logout
+  } = useAuth();
   const { theme, toggleTheme, setTheme, isDark } = useTheme();
   const navigate = useNavigate();
 
@@ -126,8 +134,9 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
   const [testPushLoading, setTestPushLoading] = useState(false);
   const [pushStatusMessage, setPushStatusMessage] = useState('');
 
-  // Register service worker and load alerts on mount
+  // Register service worker and load alerts on mount (authenticated only)
   useEffect(() => {
+    if (!user) return;
     registerServiceWorker();
 
     // Check if browser already has active push subscription
@@ -143,12 +152,12 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
 
   // Refresh alerts when opening the notifications dropdown
   useEffect(() => {
-    if (showNotifications) {
+    if (showNotifications && user) {
       fetchActiveAlerts()
         .then((data) => setAlerts(data.alerts || []))
         .catch(() => {});
     }
-  }, [showNotifications]);
+  }, [showNotifications, user]);
 
   // Toggle Push Notifications (Enable / Disable)
   const handleTogglePush = async () => {
@@ -254,7 +263,23 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        {!isAuthenticated ? (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-bold">
+              <span>Preview</span>
+              <span className="font-mono">{guestRemainingSeconds}s</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => openAuthModal('Sign in or register to unlock full access to CampusCircle.')}
+              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition-colors"
+            >
+              Sign In
+            </button>
+          </div>
+        ) : (
+          <>
         {/* Verification Status Pill */}
         {!isVerified ? (
           <button
@@ -315,7 +340,7 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-84 sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-3.5 z-50 animate-in fade-in zoom-in-95 duration-100 max-h-[85vh] flex flex-col">
+            <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 p-3.5 z-50 animate-in fade-in zoom-in-95 duration-100 max-h-[85vh] flex flex-col">
               {/* Header */}
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 px-1">
                 <div className="flex items-center gap-2">
@@ -471,7 +496,7 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
 
           {/* Profile & Appearance Menu Card */}
           {showProfileMenu && (
-            <div className="absolute right-0 mt-2 w-88 sm:w-96 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 z-50 animate-in fade-in zoom-in-95 duration-150 max-h-[85vh] overflow-y-auto">
+            <div className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-5 z-50 animate-in fade-in zoom-in-95 duration-150 max-h-[85vh] overflow-y-auto">
               {/* Header: User Summary */}
               <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800">
                 <div className="flex items-center gap-3">
@@ -782,6 +807,8 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
             </div>
           )}
         </div>
+          </>
+        )}
       </div>
 
       {/* Super Admin Modal */}

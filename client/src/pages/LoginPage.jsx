@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Lock, User, AlertCircle, ArrowRight, ShieldCheck, Sparkles } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
@@ -10,6 +10,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawRedirect = searchParams.get('redirect') || '/';
+  const redirectTarget =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -17,7 +21,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(username, password);
-      navigate('/');
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid username or password.');
     } finally {
@@ -30,7 +34,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await login(demoUsername, demoPass);
-      navigate('/');
+      navigate(redirectTarget, { replace: true });
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -175,7 +179,10 @@ export default function LoginPage() {
 
           <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-6">
             Don't have an account?{' '}
-            <Link to="/register" className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline">
+            <Link
+              to={`/register?redirect=${encodeURIComponent(redirectTarget)}`}
+              className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline"
+            >
               Create account
             </Link>
           </p>

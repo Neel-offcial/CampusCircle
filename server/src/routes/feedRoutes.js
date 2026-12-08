@@ -14,30 +14,28 @@ import {
   voteFeedPoll,
   commentFeedPost
 } from '../controllers/feedController.js';
-import { authenticate, requireVerified } from '../middleware/auth.js';
+import { authenticate, authenticateReadPreview, requireVerified } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
 
-router.use(authenticate);
-
 // Campus Pulses (Stories / Blinks)
-router.get('/pulses', getPulses);
-router.post('/pulses', requireVerified, createPulse);
-router.post('/pulses/:pulseId/react', reactPulse);
+router.get('/pulses', authenticateReadPreview, getPulses);
+router.post('/pulses', authenticate, requireVerified, createPulse);
+router.post('/pulses/:pulseId/react', authenticate, reactPulse);
 
 // Campus Events & Fests
-router.get('/events', getEvents);
-router.post('/events', requireVerified, createEvent);
-router.post('/events/:eventId/rsvp', rsvpEvent);
+router.get('/events', authenticateReadPreview, getEvents);
+router.post('/events', authenticate, requireVerified, createEvent);
+router.post('/events/:eventId/rsvp', authenticate, rsvpEvent);
 
 // Newsfeed Posts & Polls
-router.get('/posts', getFeedPosts);
-router.post('/posts', requireVerified, upload.single('image'), createFeedPost);
-router.put('/posts/:postId', updateFeedPost);
-router.delete('/posts/:postId', deleteFeedPost);
-router.post('/posts/:postId/vote', voteFeedPost);
-router.post('/posts/:postId/poll/vote', voteFeedPoll);
-router.post('/posts/:postId/comment', commentFeedPost);
+router.get('/posts', authenticateReadPreview, getFeedPosts);
+router.post('/posts', authenticate, requireVerified, upload.single('image'), createFeedPost);
+router.put('/posts/:postId', authenticate, updateFeedPost);
+router.delete('/posts/:postId', authenticate, deleteFeedPost);
+router.post('/posts/:postId/vote', authenticate, voteFeedPost);
+router.post('/posts/:postId/poll/vote', authenticate, voteFeedPoll);
+router.post('/posts/:postId/comment', authenticate, commentFeedPost);
 
 export default router;

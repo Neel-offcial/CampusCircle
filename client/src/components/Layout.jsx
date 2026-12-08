@@ -21,7 +21,7 @@ export default function Layout() {
   const [searchQuery, setSearchQuery] = useState('');
 
   return (
-    <div className="min-h-screen flex bg-[#f8fafc] dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen w-full overflow-x-hidden flex bg-[#f8fafc] dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Desktop Fixed Sidebar */}
       <Sidebar onOpenCreateGroup={() => setIsCreateGroupOpen(true)} />
 
@@ -81,7 +81,7 @@ export default function Layout() {
       </div>
 
       {/* Mobile Bottom Navigation Bar (Persistent on Phone) */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0e131f]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 px-2 py-1.5 flex items-center justify-around shadow-lg">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0e131f]/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800/80 px-1 py-1.5 flex items-center justify-around shadow-lg">
         <NavLink
           to="/"
           end

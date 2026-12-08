@@ -8,22 +8,20 @@ import {
   getConversationMessages,
   sendInquiryMessage
 } from '../controllers/marketplaceController.js';
-import { authenticate, requireVerified } from '../middleware/auth.js';
+import { authenticate, authenticateReadPreview, requireVerified } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
 
-router.use(authenticate);
+// Public Student Listings (Read-only during 15s guest preview; full access when authenticated)
+router.get('/listings', authenticateReadPreview, getListings);
+router.get('/listings/:id', authenticateReadPreview, getListingById);
+router.post('/listings', authenticate, requireVerified, upload.single('image'), createListing);
 
-// Public Student Listings
-router.get('/listings', getListings);
-router.get('/listings/:id', getListingById);
-router.post('/listings', requireVerified, upload.single('image'), createListing);
-
-// Blind Anonymous Inquiries & Relay Chat
-router.post('/listings/:listingId/inquire', startInquiry);
-router.get('/conversations', getConversations);
-router.get('/conversations/:conversationId/messages', getConversationMessages);
-router.post('/conversations/:conversationId/messages', upload.single('file'), sendInquiryMessage);
+// Blind Anonymous Inquiries & Relay Chat (Strictly authenticated)
+router.post('/listings/:listingId/inquire', authenticate, startInquiry);
+router.get('/conversations', authenticate, getConversations);
+router.get('/conversations/:conversationId/messages', authenticate, getConversationMessages);
+router.post('/conversations/:conversationId/messages', authenticate, upload.single('file'), sendInquiryMessage);
 
 export default router;

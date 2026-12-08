@@ -148,7 +148,7 @@ export async function createEvent(req, res) {
 export async function getEvents(req, res) {
   try {
     const events = await db.find('events');
-    const rsvps = (await db.find('eventRsvps', { userId: req.user._id })) || [];
+    const rsvps = req.user?._id ? (await db.find('eventRsvps', { userId: req.user._id })) || [] : [];
     const rsvpMap = new Map(rsvps.map(r => [r.eventId, r.status]));
 
     const enriched = events.map(evt => ({
@@ -239,14 +239,24 @@ export async function getFeedPosts(req, res) {
             return c;
           })
         );
+        const { voters, poll, ...safePost } = p;
+        const safePoll = poll
+          ? {
+              ...poll,
+              ...(req.isGuest ? { voters: undefined } : {})
+            }
+          : null;
+
         return {
-          ...p,
+          ...safePost,
+          ...(req.isGuest ? {} : { voters }),
+          poll: safePoll,
           creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
           creatorAlias: author?.username || p.creatorAlias,
           creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
           comments: resolvedComments,
-          userVote: p.voters?.[userId] || 0,
-          userVotedOption: p.poll?.voters?.[userId] || null
+          userVote: req.user?._id ? p.voters?.[userId] || 0 : 0,
+          userVotedOption: req.user?._id ? p.poll?.voters?.[userId] || null : null
         };
       })
     );

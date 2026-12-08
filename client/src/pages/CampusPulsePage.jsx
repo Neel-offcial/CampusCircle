@@ -30,7 +30,7 @@ import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function CampusPulsePage() {
-  const { user, isVerified } = useAuth();
+  const { user, isVerified, isAuthenticated, requireAuthForAction } = useAuth();
   const [searchParams] = useSearchParams();
   const focusedPostId = searchParams.get('post');
 
@@ -101,7 +101,7 @@ export default function CampusPulsePage() {
 
   useEffect(() => {
     loadPulseData();
-  }, [selectedCategory, sortBy]);
+  }, [selectedCategory, sortBy, isAuthenticated]);
 
   useEffect(() => {
     if (!focusedPostId || loading || posts.length === 0) return;
@@ -167,6 +167,7 @@ export default function CampusPulsePage() {
 
   // Toggle Like (Instagram Heart)
   const handleToggleLike = async (post) => {
+    if (!requireAuthForAction('Sign in to like campus posts.')) return;
     const isLiked = post.userVote === 1;
     const direction = isLiked ? 0 : 1;
     try {
@@ -234,6 +235,7 @@ export default function CampusPulsePage() {
 
   // Toggle Save Post (Bookmark)
   const toggleSavePost = (postId) => {
+    if (!requireAuthForAction('Sign in to bookmark campus posts.')) return;
     setSavedPostIds((prev) => {
       const next = new Set(prev);
       if (next.has(postId)) {
@@ -247,6 +249,7 @@ export default function CampusPulsePage() {
 
   // React to a Story
   const handleReactPulse = async (pulseId, emoji) => {
+    if (!requireAuthForAction('Sign in to react to campus stories.')) return;
     try {
       const res = await api.post(`/feed/pulses/${pulseId}/react`, { emoji });
       setPulses((prev) =>
@@ -259,6 +262,7 @@ export default function CampusPulsePage() {
 
   // Vote on Poll
   const handleVotePoll = async (postId, optionId) => {
+    if (!requireAuthForAction('Sign in to vote in campus polls.')) return;
     try {
       const res = await api.post(`/feed/posts/${postId}/poll/vote`, { optionId });
       setPosts((prev) =>
@@ -271,6 +275,7 @@ export default function CampusPulsePage() {
 
   // Add Comment to Post
   const handleAddComment = async (postId) => {
+    if (!requireAuthForAction('Sign in to comment on campus discussions.')) return;
     const text = (commentInputs[postId] || '').trim();
     if (!text) return;
     try {
@@ -387,7 +392,10 @@ export default function CampusPulsePage() {
           {/* Add Your Story Bubble */}
           <button
             type="button"
-            onClick={() => setCreatePulseOpen(true)}
+            onClick={() => {
+              if (!requireAuthForAction('Sign in to share a story on CampusCircle.')) return;
+              setCreatePulseOpen(true);
+            }}
             className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none"
           >
             <div className="relative w-11 h-11 rounded-full p-[1.5px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
@@ -460,10 +468,15 @@ export default function CampusPulsePage() {
           )}
           <button
             type="button"
-            onClick={() => setCreatePostOpen(true)}
+            onClick={() => {
+              if (!requireAuthForAction('Sign in to publish a campus post.')) return;
+              setCreatePostOpen(true);
+            }}
             className="flex-1 text-left px-4 py-2 rounded-full bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/70 dark:hover:bg-slate-700 text-xs text-slate-500 dark:text-slate-400 font-medium transition-colors"
           >
-            Share a photo or campus update as @{user?.username || 'student'}...
+            {isAuthenticated
+              ? `Share a photo or campus update as @${user?.username || 'student'}...`
+              : 'Sign in to share a photo, poll, or campus update...'}
           </button>
         </div>
 
@@ -472,6 +485,7 @@ export default function CampusPulsePage() {
             <button
               type="button"
               onClick={() => {
+                if (!requireAuthForAction('Sign in to upload campus photos.')) return;
                 setCreatePostOpen(true);
                 setTimeout(() => postImageInputRef.current?.click(), 100);
               }}
@@ -484,6 +498,7 @@ export default function CampusPulsePage() {
             <button
               type="button"
               onClick={() => {
+                if (!requireAuthForAction('Sign in to create a campus poll.')) return;
                 setShowPollCreator(true);
                 setCreatePostOpen(true);
               }}
@@ -495,7 +510,13 @@ export default function CampusPulsePage() {
           </div>
 
           <div className="text-[11px] text-slate-400 font-medium">
-            Posting as <span className="font-semibold text-slate-600 dark:text-slate-300">@{user?.username || 'student'}</span>
+            {isAuthenticated ? (
+              <>
+                Posting as <span className="font-semibold text-slate-600 dark:text-slate-300">@{user?.username || 'student'}</span>
+              </>
+            ) : (
+              <span>Guest preview mode</span>
+            )}
           </div>
         </div>
       </div>
