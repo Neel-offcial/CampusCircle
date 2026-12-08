@@ -5,7 +5,7 @@ export async function getConfessions(req, res) {
   try {
     const filter = req.query.filter || 'recent'; // 'recent', 'top', 'popular'
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
-    let confessions = db.find('confessions');
+    let confessions = await db.find('confessions');
 
     if (filter === 'top') {
       confessions.sort((a, b) => (b.score || 0) - (a.score || 0));
@@ -55,7 +55,7 @@ export async function createConfession(req, res) {
     let imageUrl = null;
 
     if (req.file) {
-      imageUrl = `/uploads/${req.file.filename}`;
+      imageUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
     }
 
     let formattedPoll = null;
@@ -71,7 +71,7 @@ export async function createConfession(req, res) {
       };
     }
 
-    const confession = db.insertOne('confessions', {
+    const confession = await db.insertOne('confessions', {
       tag,
       content: content ? content.trim() : '',
       imageUrl,
@@ -105,7 +105,7 @@ export async function voteConfession(req, res) {
     const { direction } = req.body; // 1 for upvote, -1 for downvote
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
-    const confession = db.findById('confessions', confessionId);
+    const confession = await db.findById('confessions', confessionId);
     if (!confession) return res.status(404).json({ message: 'Confession not found.' });
 
     let voters = { ...(confession.voters || {}) };
@@ -132,7 +132,7 @@ export async function voteConfession(req, res) {
 
     const score = upvotes - downvotes;
 
-    const updated = db.updateById('confessions', confessionId, {
+    const updated = await db.updateById('confessions', confessionId, {
       upvotes,
       downvotes,
       score,
@@ -157,7 +157,7 @@ export async function votePoll(req, res) {
     const { optionId } = req.body;
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
-    const confession = db.findById('confessions', confessionId);
+    const confession = await db.findById('confessions', confessionId);
     if (!confession || !confession.poll) {
       return res.status(404).json({ message: 'Poll not found.' });
     }
@@ -179,7 +179,7 @@ export async function votePoll(req, res) {
     voters[userId] = optionId;
     const totalVotes = options.reduce((sum, o) => sum + (o.votes || 0), 0);
 
-    const updated = db.updateById('confessions', confessionId, {
+    const updated = await db.updateById('confessions', confessionId, {
       poll: {
         ...confession.poll,
         totalVotes,
@@ -208,7 +208,7 @@ export async function reactConfession(req, res) {
       return res.status(400).json({ message: 'Invalid emoji reaction.' });
     }
 
-    const confession = db.findById('confessions', confessionId);
+    const confession = await db.findById('confessions', confessionId);
     if (!confession) {
       return res.status(404).json({ message: 'Confession not found.' });
     }
@@ -216,7 +216,7 @@ export async function reactConfession(req, res) {
     const currentReactions = confession.reactions || {};
     const updatedCount = (currentReactions[emoji] || 0) + 1;
 
-    const updated = db.updateById('confessions', confessionId, {
+    const updated = await db.updateById('confessions', confessionId, {
       reactions: {
         ...currentReactions,
         [emoji]: updatedCount

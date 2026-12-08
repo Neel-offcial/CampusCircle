@@ -32,12 +32,8 @@ export const COLLECTION_TABLES = {
   marketplaceConversations: 'marketplace_conversations'
 };
 
-const INITIAL_SCHEMA = Object.fromEntries(
-  Object.keys(COLLECTION_TABLES).map((k) => [k, []])
-);
-
 function createEmptySchema() {
-  return Object.fromEntries(Object.keys(INITIAL_SCHEMA).map((k) => [k, []]));
+  return Object.fromEntries(Object.keys(COLLECTION_TABLES).map((k) => [k, []]));
 }
 
 export function getTableName(collectionName) {
@@ -59,16 +55,165 @@ function getNestedValue(obj, dotPath) {
   return dotPath.split('.').reduce((acc, part) => (acc == null ? undefined : acc[part]), obj);
 }
 
-class HybridDatabase {
+function setNestedObject(dotPath, value) {
+  const parts = dotPath.split('.');
+  const root = {};
+  let curr = root;
+  for (let i = 0; i < parts.length - 1; i++) {
+    curr[parts[i]] = {};
+    curr = curr[parts[i]];
+  }
+  curr[parts[parts.length - 1]] = value;
+  return root;
+}
+
+function buildJsonPathExpr(dotPath, params) {
+  const parts = dotPath.split('.');
+  const placeholders = parts.map((p) => {
+    params.push(p);
+    return `$${params.length}`;
+  });
+  return `jsonb_extract_path_text(data, ${placeholders.join(', ')})`;
+}
+
+function buildWhereClause(filter = {}, startParamIndex = 1) {
+  const clauses = [];
+  const params = [];
+
+  const nextIdx = () => startParamIndex + params.length;
+
+  for (const [key, val] of Object.entries(filter)) {
+    if (val === undefined) continue;
+
+    if (key === '_id') {
+      if (val && typeof val === 'object' && !Array.isArray(val)) {
+        if ('$in' in val) {
+          if (!Array.isArray(val.$in) || val.$in.length === 0) {
+            clauses.push('FALSE');
+          } else {
+            params.push(val.$in.map(String));
+            clauses.push(`id = ANY($${startParamIndex + params.length - 1}::text[])`);
+          }
+        } else if ('$nin' in val) {
+          if (Array.isArray(val.$nin) && val.$nin.length > 0) {
+            params.push(val.$nin.map(String));
+            clauses.push(`NOT (id = ANY($${startParamIndex + params.length - 1}::text[]))`);
+          }
+        } else if ('$ne' in val) {
+          params.push(String(val.$ne));
+          clauses.push(`id <> $${startParamIndex + params.length - 1}`);
+        }
+      } else {
+        params.push(String(val));
+        clauses.push(`id = $${startParamIndex + params.length - 1}`);
+      }
+      continue;
+    }
+
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const expr = buildJsonPathExpr(key, params);
+
+      if ('$in' in val) {
+        if (!Array.isArray(val.$in) || val.$in.length === 0) {
+          clauses.push('FALSE');
+        } else {
+          params.push(val.$in.map(String));
+          clauses.push(`${expr} = ANY($${startParamIndex + params.length - 1}::text[])`);
+        }
+      } else if ('$nin' in val) {
+        if (Array.isArray(val.$nin) && val.$nin.length > 0) {
+          params.push(val.$nin.map(String));
+          clauses.push(`(${expr} IS NULL OR NOT (${expr} = ANY($${startParamIndex + params.length - 1}::text[])))`);
+        }
+      } else if ('$ne' in val) {
+        if (val.$ne === null) {
+          clauses.push(`${expr} IS NOT NULL`);
+        } else {
+          params.push(String(val.$ne));
+          clauses.push(`${expr} IS DISTINCT FROM $${startParamIndex + params.length - 1}`);
+        }
+      } else if ('$regex' in val) {
+        const pattern = val.$regex instanceof RegExp ? val.$regex.source : String(val.$regex);
+        const caseInsensitive = !val.$options || String(val.$options).includes('i');
+        params.push(pattern);
+        clauses.push(`COALESCE(${expr}, '') ${caseInsensitive ? '~*' : '~'} $${startParamIndex + params.length - 1}`);
+      } else if ('$gt' in val) {
+        if (typeof val.$gt === 'number') {
+          params.push(val.$gt);
+          clauses.push(`NULLIF(${expr}, '')::numeric > $${startParamIndex + params.length - 1}`);
+        } else {
+          params.push(String(val.$gt));
+          clauses.push(`${expr} > $${startParamIndex + params.length - 1}`);
+        }
+      } else if ('$gte' in val) {
+        if (typeof val.$gte === 'number') {
+          params.push(val.$gte);
+          clauses.push(`NULLIF(${expr}, '')::numeric >= $${startParamIndex + params.length - 1}`);
+        } else {
+          params.push(String(val.$gte));
+          clauses.push(`${expr} >= $${startParamIndex + params.length - 1}`);
+        }
+      } else if ('$lt' in val) {
+        if (typeof val.$lt === 'number') {
+          params.push(val.$lt);
+          clauses.push(`NULLIF(${expr}, '')::numeric < $${startParamIndex + params.length - 1}`);
+        } else {
+          params.push(String(val.$lt));
+          clauses.push(`${expr} < $${startParamIndex + params.length - 1}`);
+        }
+      } else if ('$lte' in val) {
+        if (typeof val.$lte === 'number') {
+          params.push(val.$lte);
+          clauses.push(`NULLIF(${expr}, '')::numeric <= $${startParamIndex + params.length - 1}`);
+        } else {
+          params.push(String(val.$lte));
+          clauses.push(`${expr} <= $${startParamIndex + params.length - 1}`);
+        }
+      }
+    } else if (val === null) {
+      const expr = buildJsonPathExpr(key, params);
+      clauses.push(`${expr} IS NULL`);
+    } else {
+      // Exact equality: use GIN-indexed JSONB containment operator
+      const containment = key.includes('.') ? setNestedObject(key, val) : { [key]: val };
+      params.push(JSON.stringify(containment));
+      clauses.push(`data @> $${nextIdx() - 1}::jsonb`);
+    }
+  }
+
+  return {
+    whereSql: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '',
+    params
+  };
+}
+
+function buildOrderClause(sortObj) {
+  if (!sortObj || typeof sortObj !== 'object') return '';
+  const parts = [];
+  for (const [field, dir] of Object.entries(sortObj)) {
+    if (!/^[a-zA-Z0-9_]+$/.test(field)) continue;
+    const order = dir === -1 || String(dir).toLowerCase() === 'desc' ? 'DESC' : 'ASC';
+    if (field === 'createdAt') {
+      parts.push(`created_at ${order}`);
+    } else if (field === 'updatedAt') {
+      parts.push(`updated_at ${order}`);
+    } else if (field === '_id') {
+      parts.push(`id ${order}`);
+    } else {
+      parts.push(`data->>'${field}' ${order} NULLS LAST`);
+    }
+  }
+  return parts.length > 0 ? `ORDER BY ${parts.join(', ')}` : '';
+}
+
+class AsyncPostgresDatabase {
   constructor() {
     this.data = createEmptySchema();
     this.pool = null;
     this.isPostgres = Boolean(process.env.DATABASE_URL);
     this.initialized = false;
     this.ensuredTables = new Set();
-    this.writeQueue = Promise.resolve();
 
-    // Load local JSON immediately if running without DATABASE_URL
     if (!this.isPostgres) {
       this.loadLocalJson();
       this.initialized = true;
@@ -80,7 +225,6 @@ class HybridDatabase {
       if (!fs.existsSync(CONFIG.DATA_DIR)) {
         fs.mkdirSync(CONFIG.DATA_DIR, { recursive: true });
       }
-
       if (fs.existsSync(DB_FILE)) {
         const raw = fs.readFileSync(DB_FILE, 'utf-8');
         this.data = { ...createEmptySchema(), ...JSON.parse(raw) };
@@ -113,6 +257,8 @@ class HybridDatabase {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE INDEX IF NOT EXISTS "idx_${tableName}_data_gin" ON "${tableName}" USING GIN (data);
+      CREATE INDEX IF NOT EXISTS "idx_${tableName}_created" ON "${tableName}" (created_at DESC);
     `);
     this.ensuredTables.add(tableName);
   }
@@ -140,47 +286,26 @@ class HybridDatabase {
       connectionTimeoutMillis: 15000
     });
 
-    this.data = createEmptySchema();
-    let totalRecords = 0;
-
-    for (const [collectionName, tableName] of Object.entries(COLLECTION_TABLES)) {
+    for (const tableName of Object.values(COLLECTION_TABLES)) {
       await this.ensureTable(tableName);
-      const res = await this.pool.query(`SELECT data FROM "${tableName}" ORDER BY created_at ASC`);
-      this.data[collectionName] = res.rows.map((r) => r.data);
-      totalRecords += res.rows.length;
     }
 
     this.initialized = true;
     console.log(
-      `🐘 Connected to Neon PostgreSQL (${totalRecords} records loaded across ${Object.keys(COLLECTION_TABLES).length} tables)`
+      `🐘 Connected to Neon PostgreSQL (direct awaited SQL across ${Object.keys(COLLECTION_TABLES).length} indexed tables)`
     );
   }
 
-  enqueueSql(task) {
-    if (!this.isPostgres || !this.pool) return;
-    this.writeQueue = this.writeQueue
-      .then(() => task())
-      .catch((err) => {
-        console.error('[Neon DB] Write sync error:', err.message);
-      });
-  }
-
   async flush() {
-    await this.writeQueue;
+    // All writes are directly awaited against Postgres
+    return Promise.resolve();
   }
 
   async close() {
-    await this.flush();
     if (this.pool) {
       await this.pool.end();
       this.pool = null;
       this.initialized = false;
-    }
-  }
-
-  save() {
-    if (!this.isPostgres) {
-      this.saveLocalJson();
     }
   }
 
@@ -220,7 +345,30 @@ class HybridDatabase {
     return true;
   }
 
-  find(collectionName, filter = {}, options = {}) {
+  async find(collectionName, filter = {}, options = {}) {
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
+      const tableName = getTableName(collectionName);
+      await this.ensureTable(tableName);
+
+      const { whereSql, params } = buildWhereClause(filter);
+      const orderSql = buildOrderClause(options.sort) || 'ORDER BY created_at ASC';
+      let limitSql = '';
+
+      if (options.limit) {
+        params.push(Number(options.limit));
+        limitSql += ` LIMIT $${params.length}`;
+      }
+      if (options.skip) {
+        params.push(Number(options.skip));
+        limitSql += ` OFFSET $${params.length}`;
+      }
+
+      const sql = `SELECT data FROM "${tableName}" ${whereSql} ${orderSql}${limitSql}`;
+      const res = await this.pool.query(sql, params);
+      return res.rows.map((r) => r.data);
+    }
+
     const col = this.getCollection(collectionName);
     let results = col.filter((item) => this.matchesFilter(item, filter));
 
@@ -237,29 +385,29 @@ class HybridDatabase {
       }
     }
 
-    if (options.skip) {
-      results = results.slice(options.skip);
-    }
-
-    if (options.limit) {
-      results = results.slice(0, options.limit);
-    }
+    if (options.skip) results = results.slice(options.skip);
+    if (options.limit) results = results.slice(0, options.limit);
 
     return JSON.parse(JSON.stringify(results));
   }
 
-  findOne(collectionName, filter = {}) {
+  async findOne(collectionName, filter = {}) {
+    if (this.isPostgres) {
+      const rows = await this.find(collectionName, filter, { limit: 1 });
+      return rows[0] || null;
+    }
+
     const col = this.getCollection(collectionName);
     const item = col.find((entry) => this.matchesFilter(entry, filter));
     return item ? JSON.parse(JSON.stringify(item)) : null;
   }
 
-  findById(collectionName, id) {
+  async findById(collectionName, id) {
+    if (!id) return null;
     return this.findOne(collectionName, { _id: id });
   }
 
-  insertOne(collectionName, item) {
-    const col = this.getCollection(collectionName);
+  async insertOne(collectionName, item) {
     const now = new Date().toISOString();
     const doc = {
       _id: item._id || uuidv4(),
@@ -267,28 +415,29 @@ class HybridDatabase {
       updatedAt: item.updatedAt || now,
       ...item
     };
-    col.push(doc);
-    this.save();
 
     if (this.isPostgres) {
-      const snapshot = JSON.parse(JSON.stringify(doc));
+      if (!this.initialized) await this.init();
       const tableName = getTableName(collectionName);
-      this.enqueueSql(async () => {
-        await this.ensureTable(tableName);
-        await this.pool.query(
-          `INSERT INTO "${tableName}" (id, data, created_at, updated_at)
-           VALUES ($1, $2::jsonb, $3::timestamptz, $4::timestamptz)
-           ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-          [snapshot._id, JSON.stringify(snapshot), snapshot.createdAt || now, snapshot.updatedAt || now]
-        );
-      });
+      await this.ensureTable(tableName);
+
+      await this.pool.query(
+        `INSERT INTO "${tableName}" (id, data, created_at, updated_at)
+         VALUES ($1, $2::jsonb, $3::timestamptz, $4::timestamptz)
+         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+        [doc._id, JSON.stringify(doc), doc.createdAt || now, doc.updatedAt || now]
+      );
+      return JSON.parse(JSON.stringify(doc));
     }
 
+    const col = this.getCollection(collectionName);
+    col.push(doc);
+    this.saveLocalJson();
     return JSON.parse(JSON.stringify(doc));
   }
 
-  insertMany(collectionName, items = []) {
-    const col = this.getCollection(collectionName);
+  async insertMany(collectionName, items = []) {
+    if (!items || items.length === 0) return [];
     const now = new Date().toISOString();
     const created = items.map((item) => ({
       _id: item._id || uuidv4(),
@@ -296,118 +445,143 @@ class HybridDatabase {
       updatedAt: item.updatedAt || now,
       ...item
     }));
-    col.push(...created);
-    this.save();
 
-    if (this.isPostgres && created.length > 0) {
-      const snapshots = JSON.parse(JSON.stringify(created));
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
       const tableName = getTableName(collectionName);
-      this.enqueueSql(async () => {
-        await this.ensureTable(tableName);
-        for (const doc of snapshots) {
-          await this.pool.query(
+      await this.ensureTable(tableName);
+
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        for (const doc of created) {
+          await client.query(
             `INSERT INTO "${tableName}" (id, data, created_at, updated_at)
              VALUES ($1, $2::jsonb, $3::timestamptz, $4::timestamptz)
              ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
             [doc._id, JSON.stringify(doc), doc.createdAt || now, doc.updatedAt || now]
           );
         }
-      });
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK');
+        throw err;
+      } finally {
+        client.release();
+      }
+      return JSON.parse(JSON.stringify(created));
     }
 
+    const col = this.getCollection(collectionName);
+    col.push(...created);
+    this.saveLocalJson();
     return JSON.parse(JSON.stringify(created));
   }
 
-  updateOne(collectionName, filter = {}, update = {}) {
+  async updateOne(collectionName, filter = {}, update = {}) {
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
+      const tableName = getTableName(collectionName);
+      await this.ensureTable(tableName);
+
+      const current = await this.findOne(collectionName, filter);
+      if (!current) return null;
+
+      const updatedAt = new Date().toISOString();
+      const updated = {
+        ...current,
+        ...update,
+        _id: current._id,
+        updatedAt
+      };
+
+      await this.pool.query(
+        `UPDATE "${tableName}" SET data = $1::jsonb, updated_at = $2::timestamptz WHERE id = $3`,
+        [JSON.stringify(updated), updatedAt, current._id]
+      );
+
+      return JSON.parse(JSON.stringify(updated));
+    }
+
     const col = this.getCollection(collectionName);
     const idx = col.findIndex((item) => this.matchesFilter(item, filter));
     if (idx === -1) return null;
 
     const current = col[idx];
-    const updatedAt = new Date().toISOString();
     const updated = {
       ...current,
       ...update,
-      _id: current._id, // preserve id
-      updatedAt
+      _id: current._id,
+      updatedAt: new Date().toISOString()
     };
     col[idx] = updated;
-    this.save();
-
-    if (this.isPostgres) {
-      const snapshot = JSON.parse(JSON.stringify(updated));
-      const tableName = getTableName(collectionName);
-      this.enqueueSql(async () => {
-        await this.ensureTable(tableName);
-        await this.pool.query(
-          `INSERT INTO "${tableName}" (id, data, created_at, updated_at)
-           VALUES ($1, $2::jsonb, $3::timestamptz, $4::timestamptz)
-           ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
-          [snapshot._id, JSON.stringify(snapshot), snapshot.createdAt || updatedAt, updatedAt]
-        );
-      });
-    }
-
+    this.saveLocalJson();
     return JSON.parse(JSON.stringify(updated));
   }
 
-  updateById(collectionName, id, update = {}) {
+  async updateById(collectionName, id, update = {}) {
+    if (!id) return null;
     return this.updateOne(collectionName, { _id: id }, update);
   }
 
-  deleteOne(collectionName, filter = {}) {
+  async deleteOne(collectionName, filter = {}) {
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
+      const tableName = getTableName(collectionName);
+      await this.ensureTable(tableName);
+
+      const { whereSql, params } = buildWhereClause(filter);
+      const sql = `DELETE FROM "${tableName}" WHERE id IN (SELECT id FROM "${tableName}" ${whereSql} LIMIT 1)`;
+      const res = await this.pool.query(sql, params);
+      return res.rowCount > 0;
+    }
+
     const col = this.getCollection(collectionName);
     const idx = col.findIndex((item) => this.matchesFilter(item, filter));
     if (idx === -1) return false;
-
-    const removed = col[idx];
     col.splice(idx, 1);
-    this.save();
-
-    if (this.isPostgres && removed?._id) {
-      const tableName = getTableName(collectionName);
-      const id = removed._id;
-      this.enqueueSql(async () => {
-        await this.ensureTable(tableName);
-        await this.pool.query(`DELETE FROM "${tableName}" WHERE id = $1`, [id]);
-      });
-    }
-
+    this.saveLocalJson();
     return true;
   }
 
-  deleteById(collectionName, id) {
+  async deleteById(collectionName, id) {
+    if (!id) return false;
     return this.deleteOne(collectionName, { _id: id });
   }
 
-  deleteMany(collectionName, filter = {}) {
-    const col = this.getCollection(collectionName);
-    const toRemove = [];
-    const remaining = [];
-    for (const item of col) {
-      if (this.matchesFilter(item, filter)) {
-        toRemove.push(item._id);
-      } else {
-        remaining.push(item);
-      }
-    }
-    this.data[collectionName] = remaining;
-    this.save();
-
-    if (this.isPostgres && toRemove.length > 0) {
+  async deleteMany(collectionName, filter = {}) {
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
       const tableName = getTableName(collectionName);
-      this.enqueueSql(async () => {
-        await this.ensureTable(tableName);
-        await this.pool.query(`DELETE FROM "${tableName}" WHERE id = ANY($1::text[])`, [toRemove]);
-      });
+      await this.ensureTable(tableName);
+
+      const { whereSql, params } = buildWhereClause(filter);
+      const sql = `DELETE FROM "${tableName}" ${whereSql}`;
+      const res = await this.pool.query(sql, params);
+      return res.rowCount || 0;
     }
 
-    return toRemove.length;
+    const col = this.getCollection(collectionName);
+    const initialLen = col.length;
+    this.data[collectionName] = col.filter((item) => !this.matchesFilter(item, filter));
+    this.saveLocalJson();
+    return initialLen - this.data[collectionName].length;
   }
 
-  countDocuments(collectionName, filter = {}) {
-    return this.find(collectionName, filter).length;
+  async countDocuments(collectionName, filter = {}) {
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
+      const tableName = getTableName(collectionName);
+      await this.ensureTable(tableName);
+
+      const { whereSql, params } = buildWhereClause(filter);
+      const res = await this.pool.query(`SELECT COUNT(*)::int AS cnt FROM "${tableName}" ${whereSql}`, params);
+      return res.rows[0]?.cnt || 0;
+    }
+
+    const rows = await this.find(collectionName, filter);
+    return rows.length;
   }
 }
 
-export const db = new HybridDatabase();
+export const db = new AsyncPostgresDatabase();

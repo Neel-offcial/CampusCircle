@@ -4,7 +4,7 @@ import { db } from '../db/db.js';
 
 export function setupSocket(io) {
   // Authentication middleware for socket connections
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.query?.token;
     if (!token) {
       return next(new Error('Authentication error: No token provided'));
@@ -12,7 +12,7 @@ export function setupSocket(io) {
 
     try {
       const decoded = jwt.verify(token, CONFIG.JWT_SECRET);
-      const user = db.findById('users', decoded.userId);
+      const user = await db.findById('users', decoded.userId);
       if (!user) {
         return next(new Error('Authentication error: User not found'));
       }
@@ -32,9 +32,9 @@ export function setupSocket(io) {
     console.log(`[Socket] Student connected: ${socket.user.fullName} (${socket.id})`);
 
     // Join a specific group chat room
-    socket.on('join_group', (groupId) => {
+    socket.on('join_group', async (groupId) => {
       // Verify membership
-      const membership = db.findOne('memberships', {
+      const membership = await db.findOne('memberships', {
         groupId,
         userId: socket.user._id
       });
@@ -62,11 +62,11 @@ export function setupSocket(io) {
     });
 
     // Send a message via websocket
-    socket.on('send_message', ({ groupId, content }) => {
+    socket.on('send_message', async ({ groupId, content }) => {
       if (!content || !content.trim()) return;
 
       // Verify membership
-      const membership = db.findOne('memberships', {
+      const membership = await db.findOne('memberships', {
         groupId,
         userId: socket.user._id
       });
@@ -76,7 +76,7 @@ export function setupSocket(io) {
         return;
       }
 
-      const message = db.insertOne('messages', {
+      const message = await db.insertOne('messages', {
         groupId,
         senderId: socket.user._id,
         content: content.trim(),

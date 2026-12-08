@@ -14,7 +14,7 @@ export function getVapidPublicKey(req, res) {
   });
 }
 
-export function subscribe(req, res) {
+export async function subscribe(req, res) {
   try {
     const { subscription } = req.body;
     if (!subscription || !subscription.endpoint) {
@@ -22,7 +22,7 @@ export function subscribe(req, res) {
     }
 
     const userAgent = req.headers['user-agent'] || '';
-    const record = subscribeUser(req.user._id, subscription, userAgent);
+    const record = await subscribeUser(req.user._id, subscription, userAgent);
 
     res.status(201).json({
       message: 'Browser push notifications successfully enabled on this device.',
@@ -34,14 +34,14 @@ export function subscribe(req, res) {
   }
 }
 
-export function unsubscribe(req, res) {
+export async function unsubscribe(req, res) {
   try {
     const { endpoint } = req.body;
     if (!endpoint) {
       return res.status(400).json({ message: 'Endpoint is required to unsubscribe.' });
     }
 
-    unsubscribeUser(endpoint);
+    await unsubscribeUser(endpoint);
     res.json({ message: 'Push notifications disabled for this device.' });
   } catch (err) {
     console.error('[NotificationController] unsubscribe error:', err);
@@ -49,9 +49,9 @@ export function unsubscribe(req, res) {
   }
 }
 
-export function getStatus(req, res) {
+export async function getStatus(req, res) {
   try {
-    const subscribed = isUserSubscribed(req.user._id);
+    const subscribed = await isUserSubscribed(req.user._id);
     res.json({ isSubscribed: subscribed });
   } catch (err) {
     console.error('[NotificationController] getStatus error:', err);
@@ -59,9 +59,9 @@ export function getStatus(req, res) {
   }
 }
 
-export function getAlerts(req, res) {
+export async function getAlerts(req, res) {
   try {
-    const alerts = getActiveAlertsForUser(req.user._id);
+    const alerts = await getActiveAlertsForUser(req.user._id);
     res.json({ alerts, count: alerts.length });
   } catch (err) {
     console.error('[NotificationController] getAlerts error:', err);

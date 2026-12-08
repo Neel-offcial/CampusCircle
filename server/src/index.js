@@ -26,6 +26,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import examRoutes from './routes/examRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
+import { isObjectStorageEnabled, getPublicObjectUrl, STORAGE_BUCKET } from './services/storageService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,8 +64,14 @@ if (!fs.existsSync(CONFIG.DATA_DIR)) {
   fs.mkdirSync(CONFIG.DATA_DIR, { recursive: true });
 }
 
-// Static upload previews
+// Static upload previews (fallback to Neon Object Storage when file is not on local disk)
 app.use('/uploads', express.static(CONFIG.UPLOAD_DIR));
+app.get('/uploads/:filename', (req, res, next) => {
+  if (isObjectStorageEnabled()) {
+    return res.redirect(getPublicObjectUrl(req.params.filename));
+  }
+  return next();
+});
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -93,6 +100,7 @@ app.get('/api/health', (req, res) => {
     platform: 'CampusCircle API',
     version: '1.0.0',
     database: db.isPostgres ? 'neon-postgres' : 'local-json',
+    storage: isObjectStorageEnabled() ? `neon-object-storage (${STORAGE_BUCKET})` : 'local-disk',
     timestamp: new Date().toISOString()
   });
 });

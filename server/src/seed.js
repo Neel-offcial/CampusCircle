@@ -6,7 +6,7 @@ import { hashPassword, hashEmail } from './utils/crypto.js';
 
 export async function seedDatabase() {
   try {
-    const existingUsers = db.find('users');
+    const existingUsers = await db.find('users');
     if (existingUsers.length > 0) {
       console.log('[Seed] Database already contains records. Skipping seed.');
       return;
@@ -43,7 +43,7 @@ export async function seedDatabase() {
     // 2. Seed Users
     const defaultPassword = await hashPassword('password123');
 
-    const neel = db.insertOne('users', {
+    const neel = await db.insertOne('users', {
       username: 'neel_dev',
       passwordHash: defaultPassword,
       fullName: 'Neel Kumar Gupta',
@@ -56,7 +56,7 @@ export async function seedDatabase() {
       bio: '5th Sem CSE student @ Atria. Building React & Node apps.'
     });
 
-    const sarah = db.insertOne('users', {
+    const sarah = await db.insertOne('users', {
       username: 'sarah_admin',
       passwordHash: defaultPassword,
       fullName: 'Sarah Jenkins',
@@ -69,7 +69,7 @@ export async function seedDatabase() {
       bio: 'Class Representative & Study Group Coordinator'
     });
 
-    const alex = db.insertOne('users', {
+    const alex = await db.insertOne('users', {
       username: 'alex_student',
       passwordHash: defaultPassword,
       fullName: 'Alex Rivera',
@@ -82,7 +82,7 @@ export async function seedDatabase() {
       bio: 'Passionate about Computer Networks & Cybersecurity'
     });
 
-    const prof = db.insertOne('users', {
+    const prof = await db.insertOne('users', {
       username: 'prof_prathyusha',
       passwordHash: defaultPassword,
       fullName: 'Prof. Prathyusha R',
@@ -96,7 +96,7 @@ export async function seedDatabase() {
     });
 
     // 3. Seed Groups
-    const group1 = db.insertOne('groups', {
+    const group1 = await db.insertOne('groups', {
       name: 'CSE 5th Sem - Section C (Official)',
       description: 'Official academic collaboration hub for 5th Semester Computer Science students, Section C. Share lecture slides, timetable alerts, and CIE schedules.',
       category: 'Academic',
@@ -106,7 +106,7 @@ export async function seedDatabase() {
       iconBg: 'from-indigo-500 to-purple-600'
     });
 
-    const group2 = db.insertOne('groups', {
+    const group2 = await db.insertOne('groups', {
       name: 'React and Node JS Lab (BRALB507)',
       description: 'Official group for React and Node.js laboratory exercises, weekly experiment manuals, and project discussions.',
       category: 'Laboratory',
@@ -116,7 +116,7 @@ export async function seedDatabase() {
       iconBg: 'from-cyan-500 to-blue-600'
     });
 
-    const group3 = db.insertOne('groups', {
+    const group3 = await db.insertOne('groups', {
       name: 'Intelligent Data Analytics (BIDAB503)',
       description: 'Study circle for Machine Learning, data mining models, pandas & numpy implementations with Dr. Devi Kannan.',
       category: 'Study Group',
@@ -126,7 +126,7 @@ export async function seedDatabase() {
       iconBg: 'from-amber-500 to-orange-600'
     });
 
-    const group4 = db.insertOne('groups', {
+    const group4 = await db.insertOne('groups', {
       name: 'Atria Hackathon & Web Builders',
       description: 'Private project team preparing for upcoming inter-college hackathons and building campus utilities.',
       category: 'Club',
@@ -138,25 +138,25 @@ export async function seedDatabase() {
 
     // 4. Seed Memberships
     // Neel in all groups
-    db.insertOne('memberships', { groupId: group1._id, userId: neel._id, role: 'member', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group2._id, userId: neel._id, role: 'member', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group3._id, userId: neel._id, role: 'admin', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group4._id, userId: neel._id, role: 'admin', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group1._id, userId: neel._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group2._id, userId: neel._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group3._id, userId: neel._id, role: 'admin', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group4._id, userId: neel._id, role: 'admin', joinedAt: new Date().toISOString() });
 
     // Sarah
-    db.insertOne('memberships', { groupId: group1._id, userId: sarah._id, role: 'admin', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group2._id, userId: sarah._id, role: 'member', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group3._id, userId: sarah._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group1._id, userId: sarah._id, role: 'admin', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group2._id, userId: sarah._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group3._id, userId: sarah._id, role: 'member', joinedAt: new Date().toISOString() });
 
     // Alex
-    db.insertOne('memberships', { groupId: group1._id, userId: alex._id, role: 'member', joinedAt: new Date().toISOString() });
-    db.insertOne('memberships', { groupId: group2._id, userId: alex._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group1._id, userId: alex._id, role: 'member', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group2._id, userId: alex._id, role: 'member', joinedAt: new Date().toISOString() });
 
     // Prof
-    db.insertOne('memberships', { groupId: group2._id, userId: prof._id, role: 'admin', joinedAt: new Date().toISOString() });
+    await db.insertOne('memberships', { groupId: group2._id, userId: prof._id, role: 'admin', joinedAt: new Date().toISOString() });
 
     // 5. Seed Announcements
-    db.insertOne('announcements', {
+    await db.insertOne('announcements', {
       groupId: group1._id,
       createdBy: sarah._id,
       title: '📢 CIE-2 Schedule Announced by Examination Cell',
@@ -165,7 +165,7 @@ export async function seedDatabase() {
       isPinned: true
     });
 
-    db.insertOne('announcements', {
+    await db.insertOne('announcements', {
       groupId: group2._id,
       createdBy: prof._id,
       title: '🧪 React Lab Project & Viva Guidelines',
@@ -175,7 +175,7 @@ export async function seedDatabase() {
     });
 
     // 6. Seed Assignments
-    db.insertOne('assignments', {
+    await db.insertOne('assignments', {
       groupId: group2._id,
       uploadedBy: prof._id,
       title: 'React & Node.js Complete Lab Manual (Ex 1 to 10)',
@@ -190,7 +190,7 @@ export async function seedDatabase() {
       downloadCount: 38
     });
 
-    db.insertOne('assignments', {
+    await db.insertOne('assignments', {
       groupId: group1._id,
       uploadedBy: sarah._id,
       title: 'Minimax & Alpha-Beta Pruning Implementation Problem Set',
@@ -205,7 +205,7 @@ export async function seedDatabase() {
       downloadCount: 24
     });
 
-    db.insertOne('assignments', {
+    await db.insertOne('assignments', {
       groupId: group1._id,
       uploadedBy: alex._id,
       title: 'Packet Tracer VLAN & OSPF Routing Topology File',
@@ -221,28 +221,28 @@ export async function seedDatabase() {
     });
 
     // 7. Seed Messages
-    db.insertOne('messages', {
+    await db.insertOne('messages', {
       groupId: group2._id,
       senderId: prof._id,
       content: 'Welcome everyone! In this group we will coordinate React experiments and clarify code issues.',
       timestamp: new Date(Date.now() - 3600000 * 24).toISOString()
     });
 
-    db.insertOne('messages', {
+    await db.insertOne('messages', {
       groupId: group2._id,
       senderId: neel._id,
       content: 'Thank you Ma\'am! The lab manual download is working great. Excited to build the semester project.',
       timestamp: new Date(Date.now() - 3600000 * 12).toISOString()
     });
 
-    db.insertOne('messages', {
+    await db.insertOne('messages', {
       groupId: group2._id,
       senderId: alex._id,
       content: 'Are we allowed to use Tailwind CSS for the frontend UI styling?',
       timestamp: new Date(Date.now() - 3600000 * 2).toISOString()
     });
 
-    db.insertOne('messages', {
+    await db.insertOne('messages', {
       groupId: group2._id,
       senderId: prof._id,
       content: 'Yes! Modern styling libraries like Tailwind CSS or component libraries are highly encouraged.',
@@ -250,21 +250,21 @@ export async function seedDatabase() {
     });
 
     // 8. Seed Anonymous Confessions (Privacy Guaranteed - No user ID saved!)
-    db.insertOne('confessions', {
+    await db.insertOne('confessions', {
       tag: 'Anon #7482',
       content: 'Still haven\'t started preparing for the IDA CIE-2 and the exam is in 4 days... Send help 💀',
       reactions: { '❤️': 4, '😂': 29, '💀': 42, '🫂': 11, '🎯': 2 },
       createdAt: new Date(Date.now() - 3600000 * 5).toISOString()
     });
 
-    db.insertOne('confessions', {
+    await db.insertOne('confessions', {
       tag: 'Anon #3195',
       content: 'Shoutout to the library 3rd floor AC and quiet corner, it\'s the only thing keeping my sanity intact this semester ❤️',
       reactions: { '❤️': 38, '😂': 3, '💀': 1, '🫂': 14, '🎯': 7 },
       createdAt: new Date(Date.now() - 3600000 * 14).toISOString()
     });
 
-    db.insertOne('confessions', {
+    await db.insertOne('confessions', {
       tag: 'Anon #9042',
       content: 'Whoever keeps booking Lab Room 326 right when our batch has React Lab scheduled, please stop 😭',
       reactions: { '❤️': 6, '😂': 44, '💀': 12, '🫂': 8, '🎯': 3 },

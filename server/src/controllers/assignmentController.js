@@ -3,26 +3,34 @@ import path from 'path';
 import { db } from '../db/db.js';
 import { CONFIG } from '../config/index.js';
 import { sendNewAssignmentAlert } from '../services/emailService.js';
+import {
+  isObjectStorageEnabled,
+  getObjectFromStorage,
+  getPublicObjectUrl,
+  deleteFromObjectStorage
+} from '../services/storageService.js';
 
 export async function getGroupAssignments(req, res) {
   try {
     const { groupId } = req.params;
-    const assignments = db.find('assignments', { groupId }, { sort: { createdAt: -1 } });
+    const assignments = await db.find('assignments', { groupId }, { sort: { createdAt: -1 } });
 
     // Attach uploader info and personal completion status
-    const completions = db.find('personalCompletions', { userId: req.user._id });
+    const completions = await db.find('personalCompletions', { userId: req.user._id });
     const completedSet = new Set(completions.map(c => c.assignmentId));
 
-    const enriched = assignments.map(a => {
-      const uploader = db.findById('users', a.uploadedBy);
-      return {
-        ...a,
-        uploaderName: uploader ? uploader.fullName : 'Academic Member',
-        uploaderAvatar: uploader ? uploader.avatarUrl : null,
-        isCompleted: completedSet.has(a._id),
-        canDelete: a.uploadedBy === req.user._id || req.membership?.role === 'admin'
-      };
-    });
+    const enriched = await Promise.all(
+      assignments.map(async (a) => {
+        const uploader = await db.findById('users', a.uploadedBy);
+        return {
+          ...a,
+          uploaderName: uploader ? uploader.fullName : 'Academic Member',
+          uploaderAvatar: uploader ? uploader.avatarUrl : null,
+          isCompleted: completedSet.has(a._id),
+          canDelete: a.uploadedBy === req.user._id || req.membership?.role === 'admin'
+        };
+      })
+    );
 
     res.json({ assignments: enriched });
   } catch (err) {
@@ -34,30 +42,34 @@ export async function getGroupAssignments(req, res) {
 export async function getAllUserAssignments(req, res) {
   try {
     const scope = req.query.scope; // 'my' or 'all'
-    const memberships = db.find('memberships', { userId: req.user._id });
+    const memberships = await db.find('memberships', { userId: req.user._id });
     const userGroupIds = new Set(memberships.map(m => m.groupId));
 
     // If scope is 'my', only enrolled. Otherwise (default), show all assignments across campus groups!
-    let assignments = db.find('assignments', {}, { sort: { deadline: 1, createdAt: -1 } });
+    let assignments = await db.find('assignments', {}, { sort: { deadline: 1, createdAt: -1 } });
     if (scope === 'my') {
       assignments = assignments.filter(a => userGroupIds.has(a.groupId));
     }
 
-    const completions = db.find('personalCompletions', { userId: req.user._id });
+    const completions = await db.find('personalCompletions', { userId: req.user._id });
     const completedSet = new Set(completions.map(c => c.assignmentId));
 
-    const enriched = assignments.map(a => {
-      const group = db.findById('groups', a.groupId);
-      const uploader = db.findById('users', a.uploadedBy);
-      return {
-        ...a,
-        groupName: group ? group.name : 'Academic Group',
-        groupCategory: group ? group.category : 'Academic',
-        isEnrolled: userGroupIds.has(a.groupId),
-        uploaderName: uploader ? uploader.fullName : 'Academic Member',
-        isCompleted: completedSet.has(a._id)
-      };
-    });
+    const enriched = await Promise.all(
+      assignments.map(async (a) => {
+        const [group, uploader] = await Promise.all([
+          db.findById('groups', a.groupId),
+          db.findById('users', a.uploadedBy)
+        ]);
+        return {
+          ...a,
+          groupName: group ? group.name : 'Academic Group',
+          groupCategory: group ? group.category : 'Academic',
+          isEnrolled: userGroupIds.has(a.groupId),
+          uploaderName: uploader ? uploader.fullName : 'Academic Member',
+          isCompleted: completedSet.has(a._id)
+        };
+      })
+    );
 
     res.json({ assignments: enriched });
   } catch (err) {
@@ -79,7 +91,7 @@ export async function uploadAssignment(req, res) {
       return res.status(400).json({ message: 'Please attach a document or resource file.' });
     }
 
-    const assignment = db.insertOne('assignments', {
+    const assignment = await db.insertOne('assignments', {
       groupId,
       uploadedBy: req.user._id,
       title: title.trim(),
@@ -89,6 +101,7 @@ export async function uploadAssignment(req, res) {
       deadline: deadline ? new Date(deadline).toISOString() : null,
       fileName: req.file.originalname,
       storedFileName: req.file.filename,
+      fileUrl: req.file.storageUrl || `/uploads/${req.file.filename}`,
       fileSize: req.file.size,
       fileType: req.file.mimetype,
       downloadCount: 0
@@ -96,11 +109,11 @@ export async function uploadAssignment(req, res) {
 
     // Send Assignment Deadline Email Alert to Group Members
     try {
-      const group = db.findById('groups', groupId);
-      const memberships = db.find('memberships', { groupId });
+      const group = await db.findById('groups', groupId);
+      const memberships = await db.find('memberships', { groupId });
       for (const m of memberships) {
         if (m.userId !== req.user._id) {
-          const memberUser = db.findById('users', m.userId);
+          const memberUser = await db.findById('users', m.userId);
           if (memberUser && memberUser.email && memberUser.emailAlerts !== false) {
             sendNewAssignmentAlert(memberUser.email, memberUser.fullName, assignment, group?.name || 'Academic Group');
           }
@@ -128,13 +141,13 @@ export async function uploadAssignment(req, res) {
 export async function downloadAssignment(req, res) {
   try {
     const { assignmentId } = req.params;
-    const assignment = db.findById('assignments', assignmentId);
+    const assignment = await db.findById('assignments', assignmentId);
     if (!assignment) {
       return res.status(404).json({ message: 'Assignment document not found.' });
     }
 
     // Server-side security check: must be a member of the group
-    const membership = db.findOne('memberships', {
+    const membership = await db.findOne('memberships', {
       groupId: assignment.groupId,
       userId: req.user._id
     });
@@ -144,16 +157,30 @@ export async function downloadAssignment(req, res) {
     }
 
     const filePath = path.join(CONFIG.UPLOAD_DIR, assignment.storedFileName);
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ message: 'File was removed or not found on storage.' });
+    if (fs.existsSync(filePath)) {
+      await db.updateById('assignments', assignment._id, {
+        downloadCount: (assignment.downloadCount || 0) + 1
+      });
+      return res.download(filePath, assignment.fileName);
     }
 
-    // Increment download count
-    db.updateById('assignments', assignment._id, {
-      downloadCount: (assignment.downloadCount || 0) + 1
-    });
+    if (isObjectStorageEnabled()) {
+      try {
+        const obj = await getObjectFromStorage(assignment.storedFileName);
+        if (obj?.Body) {
+          await db.updateById('assignments', assignment._id, {
+            downloadCount: (assignment.downloadCount || 0) + 1
+          });
+          res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(assignment.fileName)}"`);
+          res.setHeader('Content-Type', assignment.fileType || obj.ContentType || 'application/octet-stream');
+          return obj.Body.pipe(res);
+        }
+      } catch (s3Err) {
+        console.warn('[Assignments] Cloud download fallback error:', s3Err.message);
+      }
+    }
 
-    res.download(filePath, assignment.fileName);
+    return res.status(404).json({ message: 'File was removed or not found on storage.' });
   } catch (err) {
     console.error('[Assignments] Download error:', err);
     res.status(500).json({ message: 'Download failed.' });
@@ -163,13 +190,13 @@ export async function downloadAssignment(req, res) {
 export async function previewAssignment(req, res) {
   try {
     const { assignmentId } = req.params;
-    const assignment = db.findById('assignments', assignmentId);
+    const assignment = await db.findById('assignments', assignmentId);
     if (!assignment) {
       return res.status(404).json({ message: 'Assignment not found.' });
     }
 
     // Server-side membership check
-    const membership = db.findOne('memberships', {
+    const membership = await db.findOne('memberships', {
       groupId: assignment.groupId,
       userId: req.user._id
     });
@@ -179,11 +206,15 @@ export async function previewAssignment(req, res) {
     }
 
     const filePath = path.join(CONFIG.UPLOAD_DIR, assignment.storedFileName);
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ message: 'File not found.' });
+    if (fs.existsSync(filePath)) {
+      return res.sendFile(filePath);
     }
 
-    res.sendFile(filePath);
+    if (isObjectStorageEnabled()) {
+      return res.redirect(assignment.fileUrl || getPublicObjectUrl(assignment.storedFileName));
+    }
+
+    return res.status(404).json({ message: 'File not found.' });
   } catch (err) {
     console.error('[Assignments] Preview error:', err);
     res.status(500).json({ message: 'Preview failed.' });
@@ -193,10 +224,10 @@ export async function previewAssignment(req, res) {
 export async function deleteAssignment(req, res) {
   try {
     const { assignmentId } = req.params;
-    const assignment = db.findById('assignments', assignmentId);
+    const assignment = await db.findById('assignments', assignmentId);
     if (!assignment) return res.status(404).json({ message: 'Assignment not found.' });
 
-    const membership = db.findOne('memberships', {
+    const membership = await db.findOne('memberships', {
       groupId: assignment.groupId,
       userId: req.user._id
     });
@@ -210,13 +241,16 @@ export async function deleteAssignment(req, res) {
       return res.status(403).json({ message: 'Only the uploader or group admins can remove this resource.' });
     }
 
-    // Remove file from disk
+    // Remove file from disk and Neon Object Storage
     const filePath = path.join(CONFIG.UPLOAD_DIR, assignment.storedFileName);
     if (fs.existsSync(filePath)) {
       try { fs.unlinkSync(filePath); } catch (e) { /* ignore */ }
     }
+    if (isObjectStorageEnabled()) {
+      await deleteFromObjectStorage(assignment.storedFileName);
+    }
 
-    db.deleteById('assignments', assignmentId);
+    await db.deleteById('assignments', assignmentId);
     res.json({ message: 'Assignment removed successfully.' });
   } catch (err) {
     console.error('[Assignments] Delete error:', err);
@@ -227,16 +261,16 @@ export async function deleteAssignment(req, res) {
 export async function togglePersonalCompletion(req, res) {
   try {
     const { assignmentId } = req.params;
-    const existing = db.findOne('personalCompletions', {
+    const existing = await db.findOne('personalCompletions', {
       assignmentId,
       userId: req.user._id
     });
 
     if (existing) {
-      db.deleteById('personalCompletions', existing._id);
+      await db.deleteById('personalCompletions', existing._id);
       return res.json({ isCompleted: false, message: 'Marked as pending.' });
     } else {
-      db.insertOne('personalCompletions', {
+      await db.insertOne('personalCompletions', {
         assignmentId,
         userId: req.user._id,
         completedAt: new Date().toISOString()

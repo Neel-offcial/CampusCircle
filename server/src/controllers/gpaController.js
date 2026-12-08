@@ -149,7 +149,7 @@ export const DEFAULT_PAST_SEMESTERS = [
 
 export async function getGpaProfile(req, res) {
   try {
-    const existing = db.findOne('gpaProfiles', { userId: req.user._id });
+    const existing = await db.findOne('gpaProfiles', { userId: req.user._id });
 
     const courses = existing?.courses || DEFAULT_COURSES;
     const pastSemesters = existing?.pastSemesters || DEFAULT_PAST_SEMESTERS;
@@ -188,11 +188,11 @@ export async function saveGpaProfile(req, res) {
       lastUpdatedAt: new Date().toISOString()
     };
 
-    const existing = db.findOne('gpaProfiles', { userId: req.user._id });
+    const existing = await db.findOne('gpaProfiles', { userId: req.user._id });
     if (existing) {
-      db.updateById('gpaProfiles', existing._id, payload);
+      await db.updateById('gpaProfiles', existing._id, payload);
     } else {
-      db.insertOne('gpaProfiles', payload);
+      await db.insertOne('gpaProfiles', payload);
     }
 
     const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
@@ -286,7 +286,7 @@ export function matchPortalSubject(course, portalSubjects) {
 /**
  * Helper to apply scraped portal data to GPA profile (Order-Independent & Strict Null Handling)
  */
-export function applyPortalDataToGpa(userId, portalData) {
+export async function applyPortalDataToGpa(userId, portalData) {
   let coursesToSave = [...DEFAULT_COURSES];
 
   const allPortalSubjects = [
@@ -339,11 +339,11 @@ export function applyPortalDataToGpa(userId, portalData) {
     syncedAt: new Date().toISOString()
   };
 
-  const existing = db.findOne('gpaProfiles', { userId });
+  const existing = await db.findOne('gpaProfiles', { userId });
   if (existing) {
-    db.updateById('gpaProfiles', existing._id, payload);
+    await db.updateById('gpaProfiles', existing._id, payload);
   } else {
-    db.insertOne('gpaProfiles', payload);
+    await db.insertOne('gpaProfiles', payload);
   }
 
   const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
@@ -359,7 +359,7 @@ export function applyPortalDataToGpa(userId, portalData) {
 export async function syncPortalMarks(req, res) {
   try {
     const portalData = req.body.portalData;
-    const result = applyPortalDataToGpa(req.user._id, portalData);
+    const result = await applyPortalDataToGpa(req.user._id, portalData);
 
     res.json({
       message: '✓ Successfully downloaded and synced official Atria portal marks!',

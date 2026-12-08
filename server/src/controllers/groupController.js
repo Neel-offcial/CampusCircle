@@ -8,10 +8,10 @@ export async function getGroups(req, res) {
     const category = req.query.category;
 
     // Get user's memberships
-    const userMemberships = db.find('memberships', { userId: req.user._id });
+    const userMemberships = await db.find('memberships', { userId: req.user._id });
     const joinedGroupIds = new Set(userMemberships.map(m => m.groupId));
 
-    let groups = db.find('groups');
+    let groups = await db.find('groups');
 
     if (myOnly) {
       groups = groups.filter(g => joinedGroupIds.has(g._id));
@@ -30,18 +30,22 @@ export async function getGroups(req, res) {
     }
 
     // Attach membership status and member counts
-    const enriched = groups.map(g => {
-      const membership = userMemberships.find(m => m.groupId === g._id);
-      const memberCount = db.countDocuments('memberships', { groupId: g._id });
-      const assignmentCount = db.countDocuments('assignments', { groupId: g._id });
-      return {
-        ...g,
-        isMember: Boolean(membership),
-        myRole: membership ? membership.role : null,
-        memberCount,
-        assignmentCount
-      };
-    });
+    const enriched = await Promise.all(
+      groups.map(async (g) => {
+        const membership = userMemberships.find(m => m.groupId === g._id);
+        const [memberCount, assignmentCount] = await Promise.all([
+          db.countDocuments('memberships', { groupId: g._id }),
+          db.countDocuments('assignments', { groupId: g._id })
+        ]);
+        return {
+          ...g,
+          isMember: Boolean(membership),
+          myRole: membership ? membership.role : null,
+          memberCount,
+          assignmentCount
+        };
+      })
+    );
 
     res.json({ groups: enriched });
   } catch (err) {
@@ -62,7 +66,7 @@ export async function createGroup(req, res) {
       ? (accessCode ? accessCode.trim().toUpperCase() : uuidv4().substring(0, 6).toUpperCase())
       : null;
 
-    const group = db.insertOne('groups', {
+    const group = await db.insertOne('groups', {
       name: name.trim(),
       description: description ? description.trim() : '',
       category: category || 'Academic',
@@ -73,7 +77,7 @@ export async function createGroup(req, res) {
     });
 
     // Creator automatically becomes Admin
-    db.insertOne('memberships', {
+    await db.insertOne('memberships', {
       groupId: group._id,
       userId: req.user._id,
       role: 'admin',
@@ -99,10 +103,10 @@ export async function createGroup(req, res) {
 export async function getGroupById(req, res) {
   try {
     const { groupId } = req.params;
-    const group = db.findById('groups', groupId);
+    const group = await db.findById('groups', groupId);
     if (!group) return res.status(404).json({ message: 'Group not found.' });
 
-    const membership = db.findOne('memberships', {
+    const membership = await db.findOne('memberships', {
       groupId,
       userId: req.user._id
     });
@@ -116,25 +120,29 @@ export async function getGroupById(req, res) {
     }
 
     // Get members
-    const memberships = db.find('memberships', { groupId });
-    const members = memberships.map(m => {
-      const u = db.findById('users', m.userId);
-      return {
-        _id: m._id,
-        userId: m.userId,
-        role: m.role,
-        joinedAt: m.joinedAt,
-        fullName: u ? u.fullName : 'Unknown User',
-        username: u ? u.username : 'unknown',
-        avatarUrl: u ? u.avatarUrl : null,
-        department: u ? u.department : '',
-        semester: u ? u.semester : ''
-      };
-    });
+    const memberships = await db.find('memberships', { groupId });
+    const members = await Promise.all(
+      memberships.map(async (m) => {
+        const u = await db.findById('users', m.userId);
+        return {
+          _id: m._id,
+          userId: m.userId,
+          role: m.role,
+          joinedAt: m.joinedAt,
+          fullName: u ? u.fullName : 'Unknown User',
+          username: u ? u.username : 'unknown',
+          avatarUrl: u ? u.avatarUrl : null,
+          department: u ? u.department : '',
+          semester: u ? u.semester : ''
+        };
+      })
+    );
 
     const memberCount = memberships.length;
-    const assignmentCount = db.countDocuments('assignments', { groupId });
-    const announcementCount = db.countDocuments('announcements', { groupId });
+    const [assignmentCount, announcementCount] = await Promise.all([
+      db.countDocuments('assignments', { groupId }),
+      db.countDocuments('announcements', { groupId })
+    ]);
 
     res.json({
       group: {
@@ -158,10 +166,10 @@ export async function joinGroup(req, res) {
     const { groupId } = req.params;
     const { accessCode } = req.body;
 
-    const group = db.findById('groups', groupId);
+    const group = await db.findById('groups', groupId);
     if (!group) return res.status(404).json({ message: 'Group not found.' });
 
-    const existing = db.findOne('memberships', {
+    const existing = await db.findOne('memberships', {
       groupId,
       userId: req.user._id
     });
@@ -176,7 +184,7 @@ export async function joinGroup(req, res) {
       }
     }
 
-    const membership = db.insertOne('memberships', {
+    const membership = await db.insertOne('memberships', {
       groupId,
       userId: req.user._id,
       role: 'member',
@@ -196,7 +204,7 @@ export async function joinGroup(req, res) {
 export async function leaveGroup(req, res) {
   try {
     const { groupId } = req.params;
-    const membership = db.findOne('memberships', {
+    const membership = await db.findOne('memberships', {
       groupId,
       userId: req.user._id
     });
@@ -205,14 +213,14 @@ export async function leaveGroup(req, res) {
       return res.status(400).json({ message: 'You are not a member of this group.' });
     }
 
-    db.deleteById('memberships', membership._id);
+    await db.deleteById('memberships', membership._id);
 
     // If no admins left, promote another member if available
-    const remainingAdmins = db.find('memberships', { groupId, role: 'admin' });
+    const remainingAdmins = await db.find('memberships', { groupId, role: 'admin' });
     if (remainingAdmins.length === 0) {
-      const nextMember = db.findOne('memberships', { groupId });
+      const nextMember = await db.findOne('memberships', { groupId });
       if (nextMember) {
-        db.updateById('memberships', nextMember._id, { role: 'admin' });
+        await db.updateById('memberships', nextMember._id, { role: 'admin' });
       }
     }
 
@@ -228,7 +236,7 @@ export async function manageMember(req, res) {
     const { groupId, memberId } = req.params;
     const { action } = req.body; // 'promote', 'demote', 'remove'
 
-    const target = db.findById('memberships', memberId);
+    const target = await db.findById('memberships', memberId);
     if (!target || target.groupId !== groupId) {
       return res.status(404).json({ message: 'Member not found in this group.' });
     }
@@ -238,13 +246,13 @@ export async function manageMember(req, res) {
     }
 
     if (action === 'remove') {
-      db.deleteById('memberships', target._id);
+      await db.deleteById('memberships', target._id);
       return res.json({ message: 'Member removed from group.' });
     } else if (action === 'promote') {
-      db.updateById('memberships', target._id, { role: 'admin' });
+      await db.updateById('memberships', target._id, { role: 'admin' });
       return res.json({ message: 'Member promoted to Group Administrator.' });
     } else if (action === 'demote') {
-      db.updateById('memberships', target._id, { role: 'member' });
+      await db.updateById('memberships', target._id, { role: 'member' });
       return res.json({ message: 'Administrator status revoked.' });
     }
 

@@ -20,17 +20,17 @@ try {
 /**
  * Register or update a user's browser push subscription
  */
-export function subscribeUser(userId, subscription, userAgent = '') {
+export async function subscribeUser(userId, subscription, userAgent = '') {
   if (!subscription || !subscription.endpoint) {
     throw new Error('Valid push subscription object is required.');
   }
 
-  const existing = db.findOne('pushSubscriptions', {
+  const existing = await db.findOne('pushSubscriptions', {
     'subscription.endpoint': subscription.endpoint
   });
 
   if (existing) {
-    db.updateById('pushSubscriptions', existing._id, {
+    await db.updateById('pushSubscriptions', existing._id, {
       userId,
       userAgent,
       updatedAt: new Date().toISOString()
@@ -38,7 +38,7 @@ export function subscribeUser(userId, subscription, userAgent = '') {
     return existing;
   }
 
-  const newSub = db.insertOne('pushSubscriptions', {
+  const newSub = await db.insertOne('pushSubscriptions', {
     userId,
     subscription,
     userAgent,
@@ -52,13 +52,13 @@ export function subscribeUser(userId, subscription, userAgent = '') {
 /**
  * Remove a browser push subscription by endpoint
  */
-export function unsubscribeUser(endpoint) {
-  const existing = db.findOne('pushSubscriptions', {
+export async function unsubscribeUser(endpoint) {
+  const existing = await db.findOne('pushSubscriptions', {
     'subscription.endpoint': endpoint
   });
 
   if (existing) {
-    db.deleteById('pushSubscriptions', existing._id);
+    await db.deleteById('pushSubscriptions', existing._id);
     return true;
   }
   return false;
@@ -67,8 +67,8 @@ export function unsubscribeUser(endpoint) {
 /**
  * Check if a user has at least one active push subscription
  */
-export function isUserSubscribed(userId) {
-  const sub = db.findOne('pushSubscriptions', { userId });
+export async function isUserSubscribed(userId) {
+  const sub = await db.findOne('pushSubscriptions', { userId });
   return Boolean(sub);
 }
 
@@ -84,7 +84,7 @@ export async function sendPushToSubscription(subRecord, payload) {
     // 404 or 410 means the subscription has expired or unsubscribed
     if (err.statusCode === 404 || err.statusCode === 410) {
       console.log(`[Push] Removing expired subscription ${subRecord._id}`);
-      db.deleteById('pushSubscriptions', subRecord._id);
+      await db.deleteById('pushSubscriptions', subRecord._id);
     } else {
       console.error(`[Push] Failed to send push to subscription ${subRecord._id}:`, err.message);
     }
@@ -96,7 +96,7 @@ export async function sendPushToSubscription(subRecord, payload) {
  * Send notification to all active devices of a user
  */
 export async function sendNotificationToUser(userId, payload) {
-  const subs = db.find('pushSubscriptions', { userId });
+  const subs = await db.find('pushSubscriptions', { userId });
   if (!subs || subs.length === 0) return 0;
 
   let successCount = 0;
@@ -113,12 +113,12 @@ export async function sendNotificationToUser(userId, payload) {
  * 2. Assignment due in 24 hours
  * 3. Event registration closing in 24 hours
  */
-export function getActiveAlertsForUser(userId) {
+export async function getActiveAlertsForUser(userId) {
   const now = new Date();
   const alerts = [];
 
   // 1. IA Approaching in 1 week (<= 7 days)
-  const schedules = db.find('examSchedules') || [];
+  const schedules = (await db.find('examSchedules')) || [];
   for (const sched of schedules) {
     const allExams = [
       ...(sched.theoryIa || []).map(e => ({ ...e, isLab: false })),
@@ -149,10 +149,10 @@ export function getActiveAlertsForUser(userId) {
   }
 
   // 2. Assignment Due in 24 Hours
-  const userMemberships = db.find('memberships', { userId }) || [];
+  const userMemberships = (await db.find('memberships', { userId })) || [];
   const groupIds = new Set(userMemberships.map(m => m.groupId));
-  const assignments = db.find('assignments') || [];
-  const completions = db.find('personalCompletions', { userId }) || [];
+  const assignments = (await db.find('assignments')) || [];
+  const completions = (await db.find('personalCompletions', { userId })) || [];
   const completedAssignmentIds = new Set(completions.map(c => c.assignmentId));
 
   for (const assign of assignments) {
@@ -183,8 +183,8 @@ export function getActiveAlertsForUser(userId) {
   }
 
   // 3. Event Registration Closing in 24 Hours
-  const events = db.find('events') || [];
-  const userRsvps = db.find('eventRsvps', { userId, status: 'going' }) || [];
+  const events = (await db.find('events')) || [];
+  const userRsvps = (await db.find('eventRsvps', { userId, status: 'going' })) || [];
   const goingEventIds = new Set(userRsvps.map(r => r.eventId));
 
   for (const evt of events) {
@@ -223,7 +223,7 @@ export function getActiveAlertsForUser(userId) {
  * Background Check Engine: Inspects the 3 conditions and dispatches pushes to subscribers
  */
 export async function checkAndDispatchAlerts() {
-  const subscriptions = db.find('pushSubscriptions') || [];
+  const subscriptions = (await db.find('pushSubscriptions')) || [];
   if (subscriptions.length === 0) return 0;
 
   const userIds = [...new Set(subscriptions.map(s => s.userId))];
@@ -231,10 +231,10 @@ export async function checkAndDispatchAlerts() {
   let totalDispatched = 0;
 
   for (const userId of userIds) {
-    const alerts = getActiveAlertsForUser(userId);
+    const alerts = await getActiveAlertsForUser(userId);
     for (const alert of alerts) {
       const alertKey = `alert-${userId}-${alert.id}-${todayKey}`;
-      const alreadySent = db.findOne('sentAlerts', { key: alertKey });
+      const alreadySent = await db.findOne('sentAlerts', { key: alertKey });
 
       if (!alreadySent) {
         const payload = {
@@ -248,7 +248,7 @@ export async function checkAndDispatchAlerts() {
         const count = await sendNotificationToUser(userId, payload);
         if (count > 0) {
           totalDispatched += count;
-          db.insertOne('sentAlerts', {
+          await db.insertOne('sentAlerts', {
             key: alertKey,
             userId,
             alertId: alert.id,

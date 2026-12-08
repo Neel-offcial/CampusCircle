@@ -19,7 +19,7 @@ export async function applyCR(req, res) {
     const appReason = (reason || 'Class Representative for batch coordination and lab IA scheduling').trim();
 
     // Check if there is already a pending application for this user
-    const existing = db.findOne('crApplications', {
+    const existing = await db.findOne('crApplications', {
       userId: req.user._id,
       status: 'pending'
     });
@@ -31,7 +31,7 @@ export async function applyCR(req, res) {
       });
     }
 
-    const application = db.insertOne('crApplications', {
+    const application = await db.insertOne('crApplications', {
       userId: req.user._id,
       fullName: req.user.fullName,
       username: req.user.username,
@@ -46,7 +46,7 @@ export async function applyCR(req, res) {
     });
 
     // Update user profile record
-    db.updateById('users', req.user._id, {
+    await db.updateById('users', req.user._id, {
       crApplicationStatus: 'pending'
     });
 
@@ -73,8 +73,8 @@ export async function applyCR(req, res) {
  */
 export async function getMyCRStatus(req, res) {
   try {
-    const user = db.findById('users', req.user._id);
-    const applications = db.find('crApplications', { userId: req.user._id });
+    const user = await db.findById('users', req.user._id);
+    const applications = await db.find('crApplications', { userId: req.user._id });
     const latestApp = applications.length > 0 ? applications[applications.length - 1] : null;
 
     const isNeel =
@@ -100,7 +100,7 @@ export async function getMyCRStatus(req, res) {
  */
 export async function getCRApplications(req, res) {
   try {
-    const apps = db.find('crApplications');
+    const apps = await db.find('crApplications');
     // Sort newest first
     apps.sort((a, b) => new Date(b.appliedAt) - new Date(a.appliedAt));
     res.json({ applications: apps });
@@ -116,21 +116,21 @@ export async function getCRApplications(req, res) {
 export async function approveCRApplication(req, res) {
   try {
     const { id } = req.params;
-    const app = db.findById('crApplications', id);
+    const app = await db.findById('crApplications', id);
     if (!app) {
       return res.status(404).json({ message: 'CR Application not found.' });
     }
 
-    const updatedApp = db.updateById('crApplications', id, {
+    const updatedApp = await db.updateById('crApplications', id, {
       status: 'approved',
       reviewedAt: new Date().toISOString(),
       reviewedBy: req.user.username
     });
 
     // Update student's user record
-    const targetUser = db.findById('users', app.userId);
+    const targetUser = await db.findById('users', app.userId);
     if (targetUser) {
-      db.updateById('users', app.userId, {
+      await db.updateById('users', app.userId, {
         role: 'cr',
         crSection: {
           department: app.department,
@@ -165,20 +165,20 @@ export async function approveCRApplication(req, res) {
 export async function rejectCRApplication(req, res) {
   try {
     const { id } = req.params;
-    const app = db.findById('crApplications', id);
+    const app = await db.findById('crApplications', id);
     if (!app) {
       return res.status(404).json({ message: 'CR Application not found.' });
     }
 
-    const updatedApp = db.updateById('crApplications', id, {
+    const updatedApp = await db.updateById('crApplications', id, {
       status: 'rejected',
       reviewedAt: new Date().toISOString(),
       reviewedBy: req.user.username
     });
 
-    const targetUser = db.findById('users', app.userId);
+    const targetUser = await db.findById('users', app.userId);
     if (targetUser) {
-      db.updateById('users', app.userId, {
+      await db.updateById('users', app.userId, {
         crApplicationStatus: 'rejected'
       });
     }
@@ -204,7 +204,7 @@ export async function uploadAcademicDocument(req, res) {
 
     const { title, type, department, semester, academicYear } = req.body;
 
-    const doc = db.insertOne('academicDocuments', {
+    const doc = await db.insertOne('academicDocuments', {
       title: title?.trim() || req.file.originalname,
       type: type || 'calendar', // 'calendar' | 'timetable'
       department: department || 'All Departments',
@@ -212,7 +212,7 @@ export async function uploadAcademicDocument(req, res) {
       academicYear: academicYear || '2026-27',
       filename: req.file.filename,
       originalName: req.file.originalname,
-      fileUrl: `/uploads/${req.file.filename}`,
+      fileUrl: req.file.storageUrl || `/uploads/${req.file.filename}`,
       fileSize: req.file.size,
       mimeType: req.file.mimetype,
       uploadedBy: req.user.fullName || req.user.username,
@@ -245,7 +245,7 @@ export async function uploadAcademicDocument(req, res) {
 export async function getAcademicDocuments(req, res) {
   try {
     const { type, department, semester } = req.query;
-    let docs = db.find('academicDocuments');
+    let docs = await db.find('academicDocuments');
 
     if (type) {
       docs = docs.filter(d => d.type === type);

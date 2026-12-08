@@ -19,23 +19,25 @@ export function getRandomPersona() {
 // -------------------------------------------------------------
 export async function getPulses(req, res) {
   try {
-    let pulses = db.find('pulses');
+    let pulses = await db.find('pulses');
     pulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    const enriched = pulses.map((p) => {
-      if (p.creatorId) {
-        const author = db.findById('users', p.creatorId);
-        if (author) {
-          return {
-            ...p,
-            creatorUsername: author.username,
-            creatorAlias: author.username,
-            creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
-          };
+    const enriched = await Promise.all(
+      pulses.map(async (p) => {
+        if (p.creatorId) {
+          const author = await db.findById('users', p.creatorId);
+          if (author) {
+            return {
+              ...p,
+              creatorUsername: author.username,
+              creatorAlias: author.username,
+              creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
+            };
+          }
         }
-      }
-      return p;
-    });
+        return p;
+      })
+    );
 
     res.json({ pulses: enriched });
   } catch (err) {
@@ -53,7 +55,7 @@ export async function createPulse(req, res) {
 
     const handle = req.user?.username || 'student';
 
-    const pulse = db.insertOne('pulses', {
+    const pulse = await db.insertOne('pulses', {
       creatorId: req.user._id,
       creatorUsername: handle,
       creatorAlias: handle,
@@ -79,7 +81,7 @@ export async function reactPulse(req, res) {
     const { pulseId } = req.params;
     const { emoji } = req.body;
 
-    const pulse = db.findById('pulses', pulseId);
+    const pulse = await db.findById('pulses', pulseId);
     if (!pulse) return res.status(404).json({ message: 'Pulse not found.' });
 
     const current = pulse.reactions || {};
@@ -88,7 +90,7 @@ export async function reactPulse(req, res) {
       [emoji]: (current[emoji] || 0) + 1
     };
 
-    const updatedPulse = db.updateById('pulses', pulseId, { reactions: updated });
+    const updatedPulse = await db.updateById('pulses', pulseId, { reactions: updated });
     res.json({ reactions: updatedPulse.reactions });
   } catch (err) {
     console.error('[Feed] React pulse error:', err);
@@ -105,17 +107,17 @@ export async function createEvent(req, res) {
 
     let groupName = 'Campus Club';
     if (groupId) {
-      const group = db.findById('groups', groupId);
+      const group = await db.findById('groups', groupId);
       if (group) {
         groupName = group.name;
-        const membership = db.findOne('memberships', { groupId, userId: req.user._id });
+        const membership = await db.findOne('memberships', { groupId, userId: req.user._id });
         if (!membership || membership.role !== 'admin') {
           return res.status(403).json({ message: 'Only club/group admins can publish events.' });
         }
       }
     }
 
-    const event = db.insertOne('events', {
+    const event = await db.insertOne('events', {
       title: title.trim(),
       category: category || 'Campus Event',
       date: date || 'Upcoming',
@@ -144,8 +146,8 @@ export async function createEvent(req, res) {
 // -------------------------------------------------------------
 export async function getEvents(req, res) {
   try {
-    const events = db.find('events');
-    const rsvps = db.find('eventRsvps', { userId: req.user._id }) || [];
+    const events = await db.find('events');
+    const rsvps = (await db.find('eventRsvps', { userId: req.user._id })) || [];
     const rsvpMap = new Map(rsvps.map(r => [r.eventId, r.status]));
 
     const enriched = events.map(evt => ({
@@ -165,13 +167,13 @@ export async function rsvpEvent(req, res) {
     const { eventId } = req.params;
     const { status } = req.body; // 'going', 'interested', or 'cancel'
 
-    const event = db.findById('events', eventId);
+    const event = await db.findById('events', eventId);
     if (!event) return res.status(404).json({ message: 'Event not found.' });
 
     let goingCount = event.goingCount || 0;
     let interestedCount = event.interestedCount || 0;
 
-    const existing = db.findOne('eventRsvps', { eventId, userId: req.user._id });
+    const existing = await db.findOne('eventRsvps', { eventId, userId: req.user._id });
 
     if (existing) {
       if (existing.status === 'going') goingCount = Math.max(0, goingCount - 1);
@@ -179,22 +181,22 @@ export async function rsvpEvent(req, res) {
 
       if (status === 'cancel' || existing.status === status) {
         // Toggle off
-        db.deleteById('eventRsvps', existing._id);
-        const updated = db.updateById('events', eventId, { goingCount, interestedCount });
+        await db.deleteById('eventRsvps', existing._id);
+        const updated = await db.updateById('events', eventId, { goingCount, interestedCount });
         return res.json({ eventId, userRsvp: null, goingCount: updated.goingCount, interestedCount: updated.interestedCount });
       } else {
         // Switch status
         if (status === 'going') goingCount += 1;
         if (status === 'interested') interestedCount += 1;
-        db.updateById('eventRsvps', existing._id, { status });
+        await db.updateById('eventRsvps', existing._id, { status });
       }
     } else {
       if (status === 'going') goingCount += 1;
       if (status === 'interested') interestedCount += 1;
-      db.insertOne('eventRsvps', { eventId, userId: req.user._id, status });
+      await db.insertOne('eventRsvps', { eventId, userId: req.user._id, status });
     }
 
-    const updated = db.updateById('events', eventId, { goingCount, interestedCount });
+    const updated = await db.updateById('events', eventId, { goingCount, interestedCount });
     res.json({ eventId, userRsvp: status, goingCount: updated.goingCount, interestedCount: updated.interestedCount });
   } catch (err) {
     console.error('[Feed] RSVP error:', err);
@@ -209,7 +211,7 @@ export async function getFeedPosts(req, res) {
   try {
     const category = req.query.category || 'all';
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
-    let posts = db.find('feedPosts');
+    let posts = await db.find('feedPosts');
 
     if (category && category !== 'all') {
       posts = posts.filter(p => p.category?.toLowerCase() === category.toLowerCase());
@@ -222,27 +224,31 @@ export async function getFeedPosts(req, res) {
       posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
-    const enriched = posts.map(p => {
-      const author = p.creatorId ? db.findById('users', p.creatorId) : null;
-      const resolvedComments = (p.comments || []).map(c => {
-        if (c.authorId) {
-          const commentUser = db.findById('users', c.authorId);
-          if (commentUser) {
-            return { ...c, authorAlias: commentUser.username };
-          }
-        }
-        return c;
-      });
-      return {
-        ...p,
-        creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
-        creatorAlias: author?.username || p.creatorAlias,
-        creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
-        comments: resolvedComments,
-        userVote: p.voters?.[userId] || 0,
-        userVotedOption: p.poll?.voters?.[userId] || null
-      };
-    });
+    const enriched = await Promise.all(
+      posts.map(async (p) => {
+        const author = p.creatorId ? await db.findById('users', p.creatorId) : null;
+        const resolvedComments = await Promise.all(
+          (p.comments || []).map(async (c) => {
+            if (c.authorId) {
+              const commentUser = await db.findById('users', c.authorId);
+              if (commentUser) {
+                return { ...c, authorAlias: commentUser.username };
+              }
+            }
+            return c;
+          })
+        );
+        return {
+          ...p,
+          creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
+          creatorAlias: author?.username || p.creatorAlias,
+          creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
+          comments: resolvedComments,
+          userVote: p.voters?.[userId] || 0,
+          userVotedOption: p.poll?.voters?.[userId] || null
+        };
+      })
+    );
 
     res.json({ posts: enriched });
   } catch (err) {
@@ -264,7 +270,7 @@ export async function createFeedPost(req, res) {
 
     let imageUrl = null;
     if (file) {
-      imageUrl = `/uploads/${file.filename}`;
+      imageUrl = file.storageUrl || `/uploads/${file.filename}`;
     }
 
     let parsedPoll = null;
@@ -292,7 +298,7 @@ export async function createFeedPost(req, res) {
       parsedTags = Array.isArray(tags) ? tags : tags.split(',').map(t => t.trim().replace(/^#/, '')).filter(Boolean);
     }
 
-    const post = db.insertOne('feedPosts', {
+    const post = await db.insertOne('feedPosts', {
       creatorId: req.user._id,
       creatorUsername: handle,
       creatorAlias: handle,
@@ -326,7 +332,7 @@ export async function voteFeedPost(req, res) {
     const { direction } = req.body; // 1 or -1
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
-    const post = db.findById('feedPosts', postId);
+    const post = await db.findById('feedPosts', postId);
     if (!post) return res.status(404).json({ message: 'Post not found.' });
 
     let voters = { ...(post.voters || {}) };
@@ -353,7 +359,7 @@ export async function voteFeedPost(req, res) {
 
     const score = upvotes - downvotes;
 
-    const updated = db.updateById('feedPosts', postId, { upvotes, downvotes, score, voters });
+    const updated = await db.updateById('feedPosts', postId, { upvotes, downvotes, score, voters });
     res.json({
       postId,
       score: updated.score,
@@ -373,7 +379,7 @@ export async function voteFeedPoll(req, res) {
     const { optionId } = req.body;
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
-    const post = db.findById('feedPosts', postId);
+    const post = await db.findById('feedPosts', postId);
     if (!post || !post.poll) return res.status(404).json({ message: 'Poll not found.' });
 
     let voters = { ...(post.poll.voters || {}) };
@@ -395,7 +401,7 @@ export async function voteFeedPoll(req, res) {
     const totalVotes = options.reduce((sum, o) => sum + (o.votes || 0), 0);
     const updatedPoll = { ...post.poll, totalVotes, options, voters };
 
-    db.updateById('feedPosts', postId, { poll: updatedPoll });
+    await db.updateById('feedPosts', postId, { poll: updatedPoll });
     res.json({ postId, poll: updatedPoll, userVotedOption: optionId });
   } catch (err) {
     console.error('[Feed] Vote poll error:', err);
@@ -412,7 +418,7 @@ export async function commentFeedPost(req, res) {
       return res.status(400).json({ message: 'Comment text is required.' });
     }
 
-    const post = db.findById('feedPosts', postId);
+    const post = await db.findById('feedPosts', postId);
     if (!post) return res.status(404).json({ message: 'Post not found.' });
 
     const comment = {
@@ -426,7 +432,7 @@ export async function commentFeedPost(req, res) {
     const comments = [...(post.comments || []), comment];
     const commentCount = comments.length;
 
-    db.updateById('feedPosts', postId, { comments, commentCount });
+    await db.updateById('feedPosts', postId, { comments, commentCount });
 
     res.status(201).json({ comment, commentCount });
   } catch (err) {

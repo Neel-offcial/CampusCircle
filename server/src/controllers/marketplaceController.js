@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 export async function getListings(req, res) {
   try {
     const { category, search, sort } = req.query;
-    let listings = db.find('marketplaceListings');
+    let listings = await db.find('marketplaceListings');
 
     if (category && category !== 'all') {
       listings = listings.filter(l => l.category?.toLowerCase() === category.toLowerCase());
@@ -37,7 +37,7 @@ export async function getListings(req, res) {
 export async function getListingById(req, res) {
   try {
     const { id } = req.params;
-    const listing = db.findById('marketplaceListings', id);
+    const listing = await db.findById('marketplaceListings', id);
     if (!listing) return res.status(404).json({ message: 'Listing not found.' });
     res.json({ listing });
   } catch (err) {
@@ -57,7 +57,7 @@ export async function createListing(req, res) {
 
     let imageUrl = null;
     if (file) {
-      imageUrl = `/uploads/${file.filename}`;
+      imageUrl = file.storageUrl || `/uploads/${file.filename}`;
     }
 
     let parsedTags = ['Atria Verified'];
@@ -67,7 +67,7 @@ export async function createListing(req, res) {
 
     const alias = sellerAlias && sellerAlias.trim() ? sellerAlias.trim() : `Anon Seller #${Math.floor(1000 + Math.random() * 9000)}`;
 
-    const listing = db.insertOne('marketplaceListings', {
+    const listing = await db.insertOne('marketplaceListings', {
       sellerId: req.user._id,
       sellerAlias: alias,
       sellerRating: 4.9,
@@ -100,11 +100,11 @@ export async function startInquiry(req, res) {
     const { listingId } = req.params;
     const initialMessage = req.body.initialMessage || req.body.message;
 
-    const listing = db.findById('marketplaceListings', listingId);
+    const listing = await db.findById('marketplaceListings', listingId);
     if (!listing) return res.status(404).json({ message: 'Listing not found.' });
 
     // Check if conversation already exists between this buyer and listing
-    let convo = db.findOne('marketplaceConversations', {
+    let convo = await db.findOne('marketplaceConversations', {
       listingId,
       buyerId: req.user._id
     });
@@ -112,7 +112,7 @@ export async function startInquiry(req, res) {
     if (!convo) {
       const buyerAlias = `Buyer #${Math.floor(100 + Math.random() * 900)}`;
 
-      convo = db.insertOne('marketplaceConversations', {
+      convo = await db.insertOne('marketplaceConversations', {
         listingId,
         listingTitle: listing.title,
         listingCategory: listing.category,
@@ -127,7 +127,7 @@ export async function startInquiry(req, res) {
       });
 
       // Increment inquiry count on listing
-      db.updateById('marketplaceListings', listingId, {
+      await db.updateById('marketplaceListings', listingId, {
         inquiriesCount: (listing.inquiriesCount || 0) + 1
       });
     }
@@ -142,7 +142,7 @@ export async function startInquiry(req, res) {
       };
 
       const messages = [...(convo.messages || []), msg];
-      convo = db.updateById('marketplaceConversations', convo._id, {
+      convo = await db.updateById('marketplaceConversations', convo._id, {
         messages,
         lastMessage: initialMessage.trim(),
         lastMessageAt: msg.timestamp
@@ -158,7 +158,7 @@ export async function startInquiry(req, res) {
 
 export async function getConversations(req, res) {
   try {
-    const all = db.find('marketplaceConversations');
+    const all = await db.find('marketplaceConversations');
     const myConvos = all.filter(c => c.buyerId === req.user._id || c.sellerId === req.user._id);
 
     myConvos.sort((a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt));
@@ -191,7 +191,7 @@ export async function getConversations(req, res) {
 export async function getConversationMessages(req, res) {
   try {
     const { conversationId } = req.params;
-    const convo = db.findById('marketplaceConversations', conversationId);
+    const convo = await db.findById('marketplaceConversations', conversationId);
 
     if (!convo || (convo.buyerId !== req.user._id && convo.sellerId !== req.user._id)) {
       return res.status(403).json({ message: 'Access denied to this confidential relay.' });
@@ -225,7 +225,7 @@ export async function sendInquiryMessage(req, res) {
       return res.status(400).json({ message: 'Message content or file is required.' });
     }
 
-    const convo = db.findById('marketplaceConversations', conversationId);
+    const convo = await db.findById('marketplaceConversations', conversationId);
     if (!convo || (convo.buyerId !== req.user._id && convo.sellerId !== req.user._id)) {
       return res.status(403).json({ message: 'Access denied.' });
     }
@@ -236,7 +236,7 @@ export async function sendInquiryMessage(req, res) {
     let fileUrl = null;
     let fileName = null;
     if (file) {
-      fileUrl = `/uploads/${file.filename}`;
+      fileUrl = file.storageUrl || `/uploads/${file.filename}`;
       fileName = file.originalname;
     }
 
@@ -251,7 +251,7 @@ export async function sendInquiryMessage(req, res) {
     };
 
     const messages = [...(convo.messages || []), newMsg];
-    const updated = db.updateById('marketplaceConversations', conversationId, {
+    const updated = await db.updateById('marketplaceConversations', conversationId, {
       messages,
       lastMessage: content ? content.trim() : `📎 ${fileName}`,
       lastMessageAt: newMsg.timestamp

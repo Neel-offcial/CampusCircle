@@ -179,7 +179,7 @@ function processSubjects(subjectList, defaultSection) {
 
 export async function getAttendance(req, res) {
   try {
-    const record = db.findOne('attendanceRecords', { userId: req.user._id });
+    const record = await db.findOne('attendanceRecords', { userId: req.user._id });
     const attendance = record ? record.data : DEFAULT_ATTENDANCE;
 
     // Strictly separate Theory and Laboratory ledgers (never merged mathematically)
@@ -261,11 +261,11 @@ export async function syncAttendance(req, res) {
       extractedAt: payload.extractedAt || new Date().toISOString()
     };
 
-    const existing = db.findOne('attendanceRecords', { userId: req.user._id });
+    const existing = await db.findOne('attendanceRecords', { userId: req.user._id });
     if (existing) {
-      db.updateById('attendanceRecords', existing._id, { data: enrichedPayload });
+      await db.updateById('attendanceRecords', existing._id, { data: enrichedPayload });
     } else {
-      db.insertOne('attendanceRecords', {
+      await db.insertOne('attendanceRecords', {
         userId: req.user._id,
         data: enrichedPayload
       });
@@ -305,14 +305,14 @@ export async function crawlerSyncAtriaPortal(req, res) {
       extractedAt: scrapedData.extractedAt
     };
 
-    const existingAtt = db.findOne('attendanceRecords', { userId: req.user._id });
+    const existingAtt = await db.findOne('attendanceRecords', { userId: req.user._id });
     if (existingAtt) {
-      db.updateById('attendanceRecords', existingAtt._id, {
+      await db.updateById('attendanceRecords', existingAtt._id, {
         data: attendancePayload,
         studentUsn: scrapedData.studentUsn
       });
     } else {
-      db.insertOne('attendanceRecords', {
+      await db.insertOne('attendanceRecords', {
         userId: req.user._id,
         studentUsn: scrapedData.studentUsn,
         data: attendancePayload
@@ -320,7 +320,7 @@ export async function crawlerSyncAtriaPortal(req, res) {
     }
 
     // Also sync GPA Profile courses with the freshly scraped marks
-    const gpaResult = applyPortalDataToGpa(req.user._id, scrapedData);
+    const gpaResult = await applyPortalDataToGpa(req.user._id, scrapedData);
 
     res.json({
       message: `✓ Successfully synced ${scrapedData.theory.length} Theory & ${scrapedData.laboratory.length} Lab courses from Atria Portal!`,

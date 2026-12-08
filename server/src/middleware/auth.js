@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 import { CONFIG } from '../config/index.js';
 import { db } from '../db/db.js';
 
-export function authenticate(req, res, next) {
+export async function authenticate(req, res, next) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ message: 'Authentication required. No token provided.' });
@@ -11,7 +11,7 @@ export function authenticate(req, res, next) {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, CONFIG.JWT_SECRET);
-    const user = db.findById('users', decoded.userId);
+    const user = await db.findById('users', decoded.userId);
 
     if (!user) {
       return res.status(401).json({ message: 'Invalid token. User no longer exists.' });
@@ -36,13 +36,13 @@ export function requireVerified(req, res, next) {
   next();
 }
 
-export function requireGroupMember(req, res, next) {
+export async function requireGroupMember(req, res, next) {
   const groupId = req.params.groupId || req.body.groupId || req.query.groupId;
   if (!groupId) {
     return res.status(400).json({ message: 'Group ID is required.' });
   }
 
-  const membership = db.findOne('memberships', {
+  const membership = await db.findOne('memberships', {
     groupId,
     userId: req.user._id
   });
@@ -55,13 +55,13 @@ export function requireGroupMember(req, res, next) {
   next();
 }
 
-export function requireGroupAdmin(req, res, next) {
+export async function requireGroupAdmin(req, res, next) {
   const groupId = req.params.groupId || req.body.groupId || req.query.groupId;
   if (!groupId) {
     return res.status(400).json({ message: 'Group ID is required.' });
   }
 
-  const membership = db.findOne('memberships', {
+  const membership = await db.findOne('memberships', {
     groupId,
     userId: req.user._id
   });

@@ -106,7 +106,7 @@ export async function getExamSchedule(req, res) {
     const sec = req.user?.section || 'C';
     const studentBatch = req.user?.batch || 'B1';
 
-    let schedule = db.findOne('examSchedules', {
+    let schedule = await db.findOne('examSchedules', {
       department: dept,
       semester: sem,
       section: sec
@@ -114,7 +114,7 @@ export async function getExamSchedule(req, res) {
 
     if (!schedule) {
       // Seed default schedule
-      schedule = db.insertOne('examSchedules', {
+      schedule = await db.insertOne('examSchedules', {
         ...DEFAULT_EXAM_SCHEDULE,
         department: dept,
         semester: sem,
@@ -176,14 +176,14 @@ export async function updateLabIaSchedule(req, res) {
       }
     }
 
-    let schedule = db.findOne('examSchedules', {
+    let schedule = await db.findOne('examSchedules', {
       department: targetDept,
       semester: targetSem,
       section: targetSec
     });
 
     if (!schedule) {
-      schedule = db.insertOne('examSchedules', {
+      schedule = await db.insertOne('examSchedules', {
         ...DEFAULT_EXAM_SCHEDULE,
         department: targetDept,
         semester: targetSem,
@@ -210,18 +210,18 @@ export async function updateLabIaSchedule(req, res) {
       return item;
     });
 
-    const updated = db.updateById('examSchedules', schedule._id, {
+    const updated = await db.updateById('examSchedules', schedule._id, {
       labIa: updatedLabIa,
       lastModifiedAt: new Date().toISOString(),
       lastModifiedBy: req.user.fullName
     });
 
     // Auto-create an official announcement in Section C group
-    const officialGroup = db.findOne('groups', { name: `CSE 5th Sem - Section ${targetSec} (Official)` }) ||
-                          db.findOne('groups', { name: 'CSE 5th Sem - Section C (Official)' });
+    const officialGroup = (await db.findOne('groups', { name: `CSE 5th Sem - Section ${targetSec} (Official)` })) ||
+                          (await db.findOne('groups', { name: 'CSE 5th Sem - Section C (Official)' }));
 
     if (officialGroup) {
-      db.insertOne('announcements', {
+      await db.insertOne('announcements', {
         groupId: officialGroup._id,
         createdBy: req.user._id,
         authorName: req.user.fullName,

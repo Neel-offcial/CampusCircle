@@ -36,13 +36,13 @@ export async function initiateRegistration(req, res) {
     }
 
     // Check if username taken
-    const existingUser = db.findOne('users', { username: cleanUsername });
+    const existingUser = await db.findOne('users', { username: cleanUsername });
     if (existingUser) {
       return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
     }
 
     // Check if email already registered
-    const existingEmail = db.findOne('users', { email: cleanEmail });
+    const existingEmail = await db.findOne('users', { email: cleanEmail });
     if (existingEmail) {
       return res.status(400).json({ message: 'An account is already registered with this email. Please log in.' });
     }
@@ -111,7 +111,7 @@ export async function completeRegistration(req, res) {
     const passwordHash = await hashPassword(pending.password);
     const emailHash = hashEmail(cleanEmail);
 
-    const user = db.insertOne('users', {
+    const user = await db.insertOne('users', {
       username: pending.username,
       passwordHash,
       fullName: pending.fullName,
@@ -157,7 +157,7 @@ export async function login(req, res) {
     }
 
     const cleanUsername = username.trim().toLowerCase();
-    const user = db.findOne('users', { username: cleanUsername });
+    const user = await db.findOne('users', { username: cleanUsername });
     if (!user) {
       return res.status(400).json({ message: 'Invalid username or password.' });
     }
@@ -242,7 +242,7 @@ export async function verifyEduOtp(req, res) {
       return res.status(400).json({ message: 'Incorrect verification code.' });
     }
 
-    const updated = db.updateById('users', req.user._id, {
+    const updated = await db.updateById('users', req.user._id, {
       isVerified: true,
       email: pending.email,
       emailHash: pending.emailHash
@@ -262,7 +262,7 @@ export async function verifyEduOtp(req, res) {
 }
 
 export async function getMe(req, res) {
-  const user = db.findById('users', req.user._id);
+  const user = await db.findById('users', req.user._id);
   if (!user) return res.status(404).json({ message: 'User not found.' });
   const { passwordHash: _, ...safeUser } = user;
   res.json({ user: safeUser });
@@ -280,7 +280,7 @@ export async function updateProfile(req, res) {
           message: 'Username must be 3-24 characters using only letters, numbers, underscores (_) or dots (.).'
         });
       }
-      const existingUser = db.findOne('users', { username: cleanUsername });
+      const existingUser = await db.findOne('users', { username: cleanUsername });
       if (existingUser && existingUser._id !== req.user._id) {
         return res.status(400).json({ message: 'That username is already taken. Please choose another.' });
       }
@@ -296,21 +296,21 @@ export async function updateProfile(req, res) {
     if (emailAlerts !== undefined) update.emailAlerts = Boolean(emailAlerts);
     if (avatarUrl) update.avatarUrl = avatarUrl.trim();
 
-    const updated = db.updateById('users', req.user._id, update);
+    const updated = await db.updateById('users', req.user._id, update);
 
     // Keep user's posts and stories in sync with their updated username
     if (update.username) {
-      const userPosts = db.find('feedPosts', { creatorId: req.user._id });
+      const userPosts = await db.find('feedPosts', { creatorId: req.user._id });
       for (const p of userPosts) {
-        db.updateById('feedPosts', p._id, {
+        await db.updateById('feedPosts', p._id, {
           creatorAlias: update.username,
           creatorUsername: update.username,
           ...(update.avatarUrl ? { creatorAvatar: update.avatarUrl } : {})
         });
       }
-      const userPulses = db.find('pulses', { creatorId: req.user._id });
+      const userPulses = await db.find('pulses', { creatorId: req.user._id });
       for (const s of userPulses) {
-        db.updateById('pulses', s._id, {
+        await db.updateById('pulses', s._id, {
           creatorAlias: update.username,
           creatorUsername: update.username
         });
