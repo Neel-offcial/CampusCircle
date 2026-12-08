@@ -1,5 +1,5 @@
 import { db } from '../db/db.js';
-import { generateAnonymousTag } from '../utils/crypto.js';
+import { generateAnonymousTag, hashConfessionActor } from '../utils/crypto.js';
 
 export async function getConfessions(req, res) {
   try {
@@ -19,11 +19,16 @@ export async function getConfessions(req, res) {
       confessions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
-    const enriched = confessions.map(c => ({
-      ...c,
-      userVote: c.voters?.[userId] || 0,
-      userVotedOption: c.poll?.voters?.[userId] || null
-    }));
+    const enriched = confessions.map(c => {
+      const actorHash = hashConfessionActor(userId, c._id);
+      const { reactorHashes, ...safeConfession } = c;
+      return {
+        ...safeConfession,
+        userVote: c.voters?.[userId] || 0,
+        userVotedOption: c.poll?.voters?.[userId] || null,
+        userReaction: reactorHashes?.[actorHash] || null
+      };
+    });
 
     res.json({ confessions: enriched });
   } catch (err) {
@@ -50,8 +55,8 @@ export async function createConfession(req, res) {
     }
 
     // PRIVACY ENFORCEMENT:
-    // Strips req.user._id, ip, or author data completely.
-    const tag = generateAnonymousTag();
+    // Strips req.user._id, ip, or author data completely while ciphering handle + year label.
+    const tag = generateAnonymousTag(req.user);
     let imageUrl = null;
 
     if (req.file) {
@@ -202,6 +207,7 @@ export async function reactConfession(req, res) {
   try {
     const { confessionId } = req.params;
     const { emoji } = req.body;
+    const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
     const allowedEmojis = ['❤️', '😂', '💀', '🫂', '🎯'];
     if (!allowedEmojis.includes(emoji)) {
@@ -213,19 +219,36 @@ export async function reactConfession(req, res) {
       return res.status(404).json({ message: 'Confession not found.' });
     }
 
-    const currentReactions = confession.reactions || {};
-    const updatedCount = (currentReactions[emoji] || 0) + 1;
+    const actorHash = hashConfessionActor(userId, confessionId);
+    const reactorHashes = { ...(confession.reactorHashes || {}) };
+    const previousReaction = reactorHashes[actorHash] || null;
+    const currentReactions = { ...(confession.reactions || {}) };
+
+    let nextUserReaction = emoji;
+
+    if (previousReaction === emoji) {
+      // Toggle off the existing reaction
+      currentReactions[emoji] = Math.max(0, (currentReactions[emoji] || 1) - 1);
+      delete reactorHashes[actorHash];
+      nextUserReaction = null;
+    } else {
+      // Switch reaction if user already reacted with another emoji
+      if (previousReaction && currentReactions[previousReaction]) {
+        currentReactions[previousReaction] = Math.max(0, currentReactions[previousReaction] - 1);
+      }
+      currentReactions[emoji] = (currentReactions[emoji] || 0) + 1;
+      reactorHashes[actorHash] = emoji;
+    }
 
     const updated = await db.updateById('confessions', confessionId, {
-      reactions: {
-        ...currentReactions,
-        [emoji]: updatedCount
-      }
+      reactions: currentReactions,
+      reactorHashes
     });
 
     res.json({
-      message: 'Reaction recorded!',
-      reactions: updated.reactions
+      message: nextUserReaction ? 'Reaction saved!' : 'Reaction removed.',
+      reactions: updated.reactions,
+      userReaction: nextUserReaction
     });
   } catch (err) {
     console.error('[Confessions] React error:', err);

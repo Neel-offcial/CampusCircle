@@ -1,5 +1,6 @@
 import { db } from '../db/db.js';
 import { generateAnonymousTag } from '../utils/crypto.js';
+import { isObjectStorageEnabled, deleteFromObjectStorage } from '../services/storageService.js';
 
 // Random Offcampuz-style pseudonymous persona handles
 const PERSONA_NAMES = [
@@ -259,7 +260,7 @@ export async function getFeedPosts(req, res) {
 
 export async function createFeedPost(req, res) {
   try {
-    const { title, content, category, poll, tags } = req.body;
+    const { title, content, category, location, poll, tags } = req.body;
     const file = req.file;
 
     if (!content && !file && !poll) {
@@ -307,6 +308,7 @@ export async function createFeedPost(req, res) {
       department: req.user.department || 'Computer Science and Engineering',
       title: title ? title.trim() : '',
       content: content ? content.trim() : '',
+      location: location ? location.trim() : '',
       category: category || 'Campus Buzz',
       imageUrl,
       poll: parsedPoll,
@@ -326,10 +328,78 @@ export async function createFeedPost(req, res) {
   }
 }
 
+export async function updateFeedPost(req, res) {
+  try {
+    const { postId } = req.params;
+    const { content, category, location } = req.body;
+
+    const post = await db.findById('feedPosts', postId);
+    if (!post) return res.status(404).json({ message: 'Post not found.' });
+
+    const isOwner =
+      post.creatorId === req.user._id ||
+      post.creatorUsername === req.user.username ||
+      post.creatorAlias === req.user.username;
+    const isAdmin = req.user.role === 'admin' || req.user.username === 'neel_dev';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: 'You can only edit your own posts.' });
+    }
+
+    const update = {};
+    if (content !== undefined) update.content = String(content).trim();
+    if (category !== undefined) update.category = String(category).trim() || 'Campus Buzz';
+    if (location !== undefined) update.location = String(location).trim();
+
+    if (!update.content && !post.imageUrl && !post.poll) {
+      return res.status(400).json({ message: 'Post content cannot be empty.' });
+    }
+
+    const updated = await db.updateById('feedPosts', postId, update);
+    res.json({ message: 'Post updated!', post: updated });
+  } catch (err) {
+    console.error('[Feed] Update post error:', err);
+    res.status(500).json({ message: 'Failed to update post.' });
+  }
+}
+
+export async function deleteFeedPost(req, res) {
+  try {
+    const { postId } = req.params;
+    const post = await db.findById('feedPosts', postId);
+    if (!post) return res.status(404).json({ message: 'Post not found.' });
+
+    const isOwner =
+      post.creatorId === req.user._id ||
+      post.creatorUsername === req.user.username ||
+      post.creatorAlias === req.user.username;
+    const isAdmin = req.user.role === 'admin' || req.user.username === 'neel_dev';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ message: 'You can only delete your own posts.' });
+    }
+
+    if (post.imageUrl && isObjectStorageEnabled() && post.imageUrl.includes('campuscircle-uploads')) {
+      const key = post.imageUrl.split('/').pop();
+      await deleteFromObjectStorage(key);
+    }
+
+    await db.deleteById('feedPosts', postId);
+    res.json({ message: 'Post deleted!', postId });
+  } catch (err) {
+    console.error('[Feed] Delete post error:', err);
+    res.status(500).json({ message: 'Failed to delete post.' });
+  }
+}
+
 export async function voteFeedPost(req, res) {
   try {
     const { postId } = req.params;
-    const { direction } = req.body; // 1 or -1
+    const rawDir = req.body.direction;
+    let direction = 0;
+    if (rawDir === 1 || rawDir === '1' || rawDir === 'up') direction = 1;
+    else if (rawDir === -1 || rawDir === '-1' || rawDir === 'down') direction = -1;
+
     const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
 
     const post = await db.findById('feedPosts', postId);
@@ -341,17 +411,15 @@ export async function voteFeedPost(req, res) {
 
     const previousVote = voters[userId]; // undefined, 1, or -1
 
-    if (previousVote === direction) {
-      // Toggle off / remove vote if clicking the same action again
-      if (direction === 1) upvotes = Math.max(0, upvotes - 1);
-      if (direction === -1) downvotes = Math.max(0, downvotes - 1);
+    if (direction === 0 || previousVote === direction) {
+      // Toggle off / remove vote
+      if (previousVote === 1) upvotes = Math.max(0, upvotes - 1);
+      if (previousVote === -1) downvotes = Math.max(0, downvotes - 1);
       delete voters[userId];
     } else {
-      // If changing vote from up to down or vice-versa, cancel previous vote
       if (previousVote === 1) upvotes = Math.max(0, upvotes - 1);
       if (previousVote === -1) downvotes = Math.max(0, downvotes - 1);
 
-      // Apply new vote
       if (direction === 1) upvotes += 1;
       if (direction === -1) downvotes += 1;
       voters[userId] = direction;

@@ -174,12 +174,16 @@ export default function ConfessionsPage() {
     }
   };
 
-  // Reaction Handler
+  // Reaction Handler (1 toggleable/switchable reaction per user)
   const handleReact = async (confessionId, emoji) => {
     try {
       const res = await api.post(`/confessions/${confessionId}/react`, { emoji });
       setConfessions(prev =>
-        prev.map(c => (c._id === confessionId ? { ...c, reactions: res.data.reactions } : c))
+        prev.map(c =>
+          c._id === confessionId
+            ? { ...c, reactions: res.data.reactions, userReaction: res.data.userReaction }
+            : c
+        )
       );
     } catch (err) {
       console.error(err);
@@ -510,15 +514,20 @@ export default function ConfessionsPage() {
                       { emoji: '🎯', label: 'Accurate' }
                     ].map((r) => {
                       const count = c.reactions?.[r.emoji] || 0;
+                      const isActive = c.userReaction === r.emoji;
                       return (
                         <button
                           key={r.emoji}
                           onClick={() => handleReact(c._id, r.emoji)}
-                          className="px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-pink-50 dark:hover:bg-pink-950/30 border border-slate-200/60 dark:border-slate-700 text-xs flex items-center gap-1.5 transition-colors"
-                          title={r.label}
+                          className={`px-2.5 py-1 rounded-xl border text-xs flex items-center gap-1.5 transition-colors ${
+                            isActive
+                              ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 shadow-xs'
+                              : 'bg-slate-50 dark:bg-slate-800 hover:bg-pink-50 dark:hover:bg-pink-950/30 border-slate-200/60 dark:border-slate-700'
+                          }`}
+                          title={`${r.label}${isActive ? ' (Your reaction · click to remove)' : ' (1 reaction per post)'}`}
                         >
                           <span>{r.emoji}</span>
-                          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          <span className={`text-[11px] font-bold ${isActive ? 'text-pink-700 dark:text-pink-300' : 'text-slate-600 dark:text-slate-300'}`}>
                             {count}
                           </span>
                         </button>

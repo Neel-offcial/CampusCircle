@@ -7,7 +7,8 @@ import {
   RefreshCw,
   History,
   Lock,
-  Check
+  Check,
+  BarChart3
 } from 'lucide-react';
 import api from '../services/api';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
@@ -31,6 +32,9 @@ export default function GpaPredictorPage() {
     { semester: 'Sem 3', sgpa: 8.60, credits: 22 },
     { semester: 'Sem 4', sgpa: 8.52, credits: 22 }
   ]);
+  const [useDetailedPastSemesters, setUseDetailedPastSemesters] = useState(false);
+  const [previousCgpaInput, setPreviousCgpaInput] = useState(8.45);
+  const [previousCreditsInput, setPreviousCreditsInput] = useState(84);
   const [targetGpa, setTargetGpa] = useState(8.5);
   const [analysis, setAnalysis] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -47,6 +51,9 @@ export default function GpaPredictorPage() {
       if (res.data.pastSemesters && res.data.pastSemesters.length > 0) {
         setPastSemesters(res.data.pastSemesters);
       }
+      setUseDetailedPastSemesters(Boolean(res.data.useDetailedPastSemesters));
+      setPreviousCgpaInput(res.data.previousCgpa ?? 8.45);
+      setPreviousCreditsInput(res.data.previousCredits ?? 84);
       setTargetGpa(res.data.targetGpa || 8.5);
       setIsPortalSynced(res.data.isPortalSynced ?? true);
       setAnalysis(res.data.analysis);
@@ -66,7 +73,15 @@ export default function GpaPredictorPage() {
   // Assignment marks = out of 20
   // Total CIE = Scaled IA + Assignment (out of 50, strictly locked)
   // Projected Course Total = Total CIE (50) + Estimated SEE (50) = 100
-  function recalculateLocally(currentCourses, currentPastSemesters) {
+  function recalculateLocally(
+    currentCourses,
+    currentPastSemesters,
+    cgpaConfig = {
+      useDetailed: useDetailedPastSemesters,
+      prevCgpa: previousCgpaInput,
+      prevCredits: previousCreditsInput
+    }
+  ) {
     let totalCurrentCredits = 0;
     let weightedPointsSum = 0;
 
@@ -141,9 +156,9 @@ export default function GpaPredictorPage() {
         code: c.code,
         name: c.name,
         credits,
-        ia1,
+        ia1: rawIa1,
         ia1IsSynced: c.ia1IsSynced ?? true,
-        ia2,
+        ia2: rawIa2,
         ia2IsSynced: c.ia2IsSynced ?? false,
         attendancePct: c.attendancePct || 80,
         scaledTestMarks,
@@ -168,21 +183,44 @@ export default function GpaPredictorPage() {
 
     let totalPastCredits = 0;
     let totalPastWeighted = 0;
-    currentPastSemesters.forEach((sem) => {
-      const cr = Number(sem.credits) || 20;
-      const sg = Number(sem.sgpa) || 8.0;
-      totalPastCredits += cr;
-      totalPastWeighted += cr * sg;
-    });
+    let previousCgpa = 0;
 
-    const previousCgpa = totalPastCredits > 0
-      ? Number((totalPastWeighted / totalPastCredits).toFixed(2))
-      : predictedSgpa;
+    if (cgpaConfig.useDetailed && currentPastSemesters.length > 0) {
+      currentPastSemesters.forEach((sem) => {
+        const cr = Math.max(0, Number(sem.credits) || 0);
+        const sg = Math.min(10, Math.max(0, Number(sem.sgpa) || 0));
+        totalPastCredits += cr;
+        totalPastWeighted += cr * sg;
+      });
+      previousCgpa = totalPastCredits > 0
+        ? Number((totalPastWeighted / totalPastCredits).toFixed(2))
+        : predictedSgpa;
+    } else {
+      totalPastCredits = Math.max(0, Number(cgpaConfig.prevCredits) || 0);
+      previousCgpa = Number(Math.min(10, Math.max(0, Number(cgpaConfig.prevCgpa) || 0)).toFixed(2));
+      totalPastWeighted = totalPastCredits * previousCgpa;
+    }
 
     const totalOverallCredits = totalPastCredits + totalCurrentCredits;
     const predictedCgpa = totalOverallCredits > 0
       ? Number(((totalPastWeighted + weightedPointsSum) / totalOverallCredits).toFixed(2))
       : predictedSgpa;
+
+    const semestersTrend = cgpaConfig.useDetailed
+      ? [
+          ...currentPastSemesters.map((s) => ({
+            name: s.semester,
+            gpa: Number(s.sgpa) || 0,
+            credits: s.credits,
+            isPredicted: false
+          })),
+          { name: 'Current (Pred)', gpa: predictedSgpa, credits: totalCurrentCredits, isPredicted: true }
+        ]
+      : [
+          { name: 'Prev CGPA', gpa: previousCgpa, credits: totalPastCredits, isPredicted: false },
+          { name: 'Sem SGPA', gpa: predictedSgpa, credits: totalCurrentCredits, isPredicted: true },
+          { name: 'New CGPA', gpa: predictedCgpa, credits: totalOverallCredits, isPredicted: true }
+        ];
 
     setAnalysis({
       totalCredits: totalCurrentCredits,
@@ -190,7 +228,8 @@ export default function GpaPredictorPage() {
       previousCgpa,
       predictedCgpa,
       cgpaChange: Number((predictedCgpa - previousCgpa).toFixed(2)),
-      subjects
+      subjects,
+      semestersTrend
     });
   }
 
@@ -206,7 +245,41 @@ export default function GpaPredictorPage() {
     const updated = [...pastSemesters];
     updated[idx] = { ...updated[idx], [field]: Number(value) || 0 };
     setPastSemesters(updated);
-    recalculateLocally(courses, updated);
+    recalculateLocally(courses, updated, {
+      useDetailed: useDetailedPastSemesters,
+      prevCgpa: previousCgpaInput,
+      prevCredits: previousCreditsInput
+    });
+  };
+
+  const handlePreviousCgpaChange = (value) => {
+    const parsed = value === '' ? 0 : Math.min(10, Math.max(0, Number(value)));
+    setPreviousCgpaInput(parsed);
+    recalculateLocally(courses, pastSemesters, {
+      useDetailed: useDetailedPastSemesters,
+      prevCgpa: parsed,
+      prevCredits: previousCreditsInput
+    });
+  };
+
+  const handlePreviousCreditsChange = (value) => {
+    const parsed = value === '' ? 0 : Math.max(0, Number(value));
+    setPreviousCreditsInput(parsed);
+    recalculateLocally(courses, pastSemesters, {
+      useDetailed: useDetailedPastSemesters,
+      prevCgpa: previousCgpaInput,
+      prevCredits: parsed
+    });
+  };
+
+  const handleToggleDetailedPast = () => {
+    const next = !useDetailedPastSemesters;
+    setUseDetailedPastSemesters(next);
+    recalculateLocally(courses, pastSemesters, {
+      useDetailed: next,
+      prevCgpa: previousCgpaInput,
+      prevCredits: previousCreditsInput
+    });
   };
 
   const handleSyncPortal = async () => {
@@ -234,6 +307,9 @@ export default function GpaPredictorPage() {
       const res = await api.post('/gpa', {
         courses,
         pastSemesters,
+        useDetailedPastSemesters,
+        previousCgpa: previousCgpaInput,
+        previousCredits: previousCreditsInput,
         targetGpa,
         isPortalSynced
       });
@@ -531,58 +607,210 @@ export default function GpaPredictorPage() {
         </table>
       </div>
 
-      {/* COMPACT PAST SEMESTERS RECORD (Sem 1 to 4) */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center justify-between mb-3">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-            <History size={15} className="text-indigo-600" />
-            Past Semesters Record (Sem 1 to 4)
-          </h2>
-          <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
-            Baseline CGPA: {analysis?.previousCgpa || 8.45}
-          </span>
-        </div>
+      {/* PREVIOUS CGPA INPUT (with optional SGPA toggle) + COMPACT TREND CHART */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <History size={15} className="text-indigo-600" />
+                {useDetailedPastSemesters ? 'Past Semesters Breakdown (SGPA)' : 'Previous Semester Cumulative CGPA'}
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {useDetailedPastSemesters
+                  ? 'Enter individual semester SGPAs and credits to auto-compute your prior CGPA.'
+                  : 'Quickly enter your cumulative CGPA up to the last semester (or switch to per-semester SGPA).'}
+              </p>
+            </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {pastSemesters.map((sem, idx) => (
-            <div
-              key={sem.semester}
-              className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60"
+            <button
+              type="button"
+              onClick={handleToggleDetailedPast}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors ${
+                useDetailedPastSemesters
+                  ? 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700'
+              }`}
             >
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
-                  {sem.semester}
+              {useDetailedPastSemesters ? 'Use Single Previous CGPA' : 'Enter All Past SGPAs Instead'}
+            </button>
+          </div>
+
+          {!useDetailedPastSemesters ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                  Previous Cumulative CGPA
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max="10"
+                  value={previousCgpaInput}
+                  onChange={(e) => handlePreviousCgpaChange(e.target.value)}
+                  className="w-full px-3 py-2 text-base font-black rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <span className="block text-[10px] text-slate-400 mt-1">
+                  Your overall CGPA till your previous semester (0.00 – 10.00)
                 </span>
-                <span className="text-[9px] text-slate-400 font-medium">Completed</span>
               </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <label className="block text-[9px] text-slate-400 mb-0.5">SGPA</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    max="10"
-                    value={sem.sgpa}
-                    onChange={(e) => handlePastSemChange(idx, 'sgpa', e.target.value)}
-                    className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[9px] text-slate-400 mb-0.5">Credits</label>
-                  <input
-                    type="number"
-                    min="1"
-                    max="30"
-                    value={sem.credits}
-                    onChange={(e) => handlePastSemChange(idx, 'credits', e.target.value)}
-                    className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
-                  />
-                </div>
+              <div className="p-3 rounded-xl bg-slate-50/80 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60">
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                  Total Previous Credits
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="250"
+                  value={previousCreditsInput}
+                  onChange={(e) => handlePreviousCreditsChange(e.target.value)}
+                  className="w-full px-3 py-2 text-base font-black rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+                <span className="block text-[10px] text-slate-400 mt-1">
+                  Completed credits before this semester (e.g., 84 after 4 semesters)
+                </span>
               </div>
             </div>
-          ))}
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              {pastSemesters.map((sem, idx) => (
+                <div
+                  key={sem.semester}
+                  className="p-2.5 rounded-xl bg-slate-50/70 dark:bg-slate-800/40 border border-slate-200/70 dark:border-slate-700/60"
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+                      {sem.semester}
+                    </span>
+                    <span className="text-[9px] text-slate-400 font-medium">Completed</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <label className="block text-[9px] text-slate-400 mb-0.5">SGPA</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="10"
+                        value={sem.sgpa}
+                        onChange={(e) => handlePastSemChange(idx, 'sgpa', e.target.value)}
+                        className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[9px] text-slate-400 mb-0.5">Credits</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="30"
+                        value={sem.credits}
+                        onChange={(e) => handlePastSemChange(idx, 'credits', e.target.value)}
+                        className="w-full px-1.5 py-1 text-xs text-center font-bold rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400">
+              Baseline CGPA: <strong className="text-slate-800 dark:text-slate-200">{analysis?.previousCgpa ?? previousCgpaInput}</strong>
+            </span>
+            <span className="text-indigo-600 dark:text-indigo-400 font-semibold">
+              Projected New CGPA: {analysis?.predictedCgpa ?? '--'} ({(analysis?.cgpaChange ?? 0) >= 0 ? `+${analysis?.cgpaChange ?? 0}` : analysis?.cgpaChange})
+            </span>
+          </div>
+        </div>
+
+        {/* SMALL GPA PROGRESSION CHART */}
+        <div className="lg:col-span-5 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+              <BarChart3 size={15} className="text-indigo-600" />
+              GPA Trend Chart
+            </h2>
+            <div className="flex items-center gap-2 text-[10px] text-slate-400">
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-xs bg-slate-300 dark:bg-slate-600 inline-block" />
+                Past
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="w-2 h-2 rounded-xs bg-indigo-500 inline-block" />
+                Projected
+              </span>
+            </div>
+          </div>
+
+          {(() => {
+            const points = analysis?.semestersTrend?.length
+              ? analysis.semestersTrend
+              : [
+                  { name: 'Prev CGPA', gpa: Number(previousCgpaInput) || 0, isPredicted: false },
+                  { name: 'Sem SGPA', gpa: analysis?.predictedSgpa || 0, isPredicted: true },
+                  { name: 'New CGPA', gpa: analysis?.predictedCgpa || 0, isPredicted: true }
+                ];
+            const minScale = 5;
+            const maxScale = 10;
+            const pct = (val) => {
+              const clamped = Math.min(maxScale, Math.max(0, Number(val) || 0));
+              if (clamped <= minScale) return Math.max(8, (clamped / maxScale) * 100 * 0.4);
+              return Math.min(100, Math.round(18 + ((clamped - minScale) / (maxScale - minScale)) * 82));
+            };
+
+            return (
+              <div className="relative pt-5 pb-1">
+                {/* Target Goal Reference Line */}
+                <div
+                  className="absolute left-0 right-0 border-t border-dashed border-emerald-400/70 pointer-events-none z-10 flex justify-end"
+                  style={{ bottom: `${Math.min(95, Math.max(12, pct(targetGpa) * 0.72 + 24))}px` }}
+                >
+                  <span className="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 bg-white/90 dark:bg-slate-900/90 px-1 -mt-2.5 rounded">
+                    Goal {targetGpa}
+                  </span>
+                </div>
+
+                <div className="flex items-end justify-around gap-2 h-32 px-2 border-b border-slate-200 dark:border-slate-700/80">
+                  {points.map((pt) => {
+                    const heightPct = pct(pt.gpa);
+                    return (
+                      <div key={pt.name} className="flex-1 flex flex-col items-center justify-end h-full max-w-[64px]">
+                        <span className={`text-[10px] font-bold mb-1 ${pt.isPredicted ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-600 dark:text-slate-300'}`}>
+                          {Number(pt.gpa || 0).toFixed(2)}
+                        </span>
+                        <div className="w-full flex items-end justify-center h-24">
+                          <div
+                            className={`w-7 sm:w-8 rounded-t-lg transition-all duration-300 ${
+                              pt.isPredicted
+                                ? 'bg-indigo-500 dark:bg-indigo-500 shadow-xs'
+                                : 'bg-slate-300 dark:bg-slate-700'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                            title={`${pt.name}: ${pt.gpa}`}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-around gap-2 px-2 mt-1.5">
+                  {points.map((pt) => (
+                    <span
+                      key={pt.name}
+                      className="flex-1 text-center text-[10px] font-semibold text-slate-500 dark:text-slate-400 truncate max-w-[70px]"
+                    >
+                      {pt.name}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

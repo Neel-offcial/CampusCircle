@@ -153,14 +153,24 @@ export async function getGpaProfile(req, res) {
 
     const courses = existing?.courses || DEFAULT_COURSES;
     const pastSemesters = existing?.pastSemesters || DEFAULT_PAST_SEMESTERS;
+    const useDetailedPastSemesters = existing?.useDetailedPastSemesters ?? false;
+    const previousCgpa = existing?.previousCgpa ?? 8.45;
+    const previousCredits = existing?.previousCredits ?? 84;
     const targetGpa = existing?.targetGpa || 8.75;
     const isPortalSynced = existing?.isPortalSynced ?? true;
 
-    const analysis = calculatePredictions(courses, pastSemesters, targetGpa);
+    const analysis = calculatePredictions(courses, pastSemesters, targetGpa, {
+      useDetailedPastSemesters,
+      previousCgpa,
+      previousCredits
+    });
 
     res.json({
       courses,
       pastSemesters,
+      useDetailedPastSemesters,
+      previousCgpa,
+      previousCredits,
       targetGpa,
       isPortalSynced,
       syncedAt: existing?.syncedAt || new Date().toISOString(),
@@ -174,7 +184,15 @@ export async function getGpaProfile(req, res) {
 
 export async function saveGpaProfile(req, res) {
   try {
-    const { courses, pastSemesters, targetGpa, isPortalSynced } = req.body;
+    const {
+      courses,
+      pastSemesters,
+      useDetailedPastSemesters,
+      previousCgpa,
+      previousCredits,
+      targetGpa,
+      isPortalSynced
+    } = req.body;
     if (!Array.isArray(courses)) {
       return res.status(400).json({ message: 'Courses array is required.' });
     }
@@ -183,6 +201,9 @@ export async function saveGpaProfile(req, res) {
       userId: req.user._id,
       courses,
       pastSemesters: pastSemesters || DEFAULT_PAST_SEMESTERS,
+      useDetailedPastSemesters: Boolean(useDetailedPastSemesters),
+      previousCgpa: previousCgpa !== undefined ? Number(previousCgpa) : 8.45,
+      previousCredits: previousCredits !== undefined ? Number(previousCredits) : 84,
       targetGpa: Number(targetGpa) || 8.5,
       isPortalSynced: isPortalSynced ?? true,
       lastUpdatedAt: new Date().toISOString()
@@ -195,7 +216,11 @@ export async function saveGpaProfile(req, res) {
       await db.insertOne('gpaProfiles', payload);
     }
 
-    const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
+    const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa, {
+      useDetailedPastSemesters: payload.useDetailedPastSemesters,
+      previousCgpa: payload.previousCgpa,
+      previousCredits: payload.previousCredits
+    });
 
     res.json({
       message: 'Academic marks & GPA predictions updated!',
@@ -330,23 +355,31 @@ export async function applyPortalDataToGpa(userId, portalData) {
     });
   }
 
+  const existing = await db.findOne('gpaProfiles', { userId });
+
   const payload = {
     userId,
     courses: coursesToSave,
-    pastSemesters: DEFAULT_PAST_SEMESTERS,
-    targetGpa: 8.75,
+    pastSemesters: existing?.pastSemesters || DEFAULT_PAST_SEMESTERS,
+    useDetailedPastSemesters: existing?.useDetailedPastSemesters ?? false,
+    previousCgpa: existing?.previousCgpa ?? 8.45,
+    previousCredits: existing?.previousCredits ?? 84,
+    targetGpa: existing?.targetGpa || 8.75,
     isPortalSynced: true,
     syncedAt: new Date().toISOString()
   };
 
-  const existing = await db.findOne('gpaProfiles', { userId });
   if (existing) {
     await db.updateById('gpaProfiles', existing._id, payload);
   } else {
     await db.insertOne('gpaProfiles', payload);
   }
 
-  const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa);
+  const analysis = calculatePredictions(payload.courses, payload.pastSemesters, payload.targetGpa, {
+    useDetailedPastSemesters: payload.useDetailedPastSemesters,
+    previousCgpa: payload.previousCgpa,
+    previousCredits: payload.previousCredits
+  });
   return {
     courses: payload.courses,
     analysis
@@ -374,7 +407,13 @@ export async function syncPortalMarks(req, res) {
   }
 }
 
-function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
+function calculatePredictions(courses, pastSemesters, targetGpa = 8.5, cgpaOptions = {}) {
+  const {
+    useDetailedPastSemesters = false,
+    previousCgpa: inputPrevCgpa = 8.45,
+    previousCredits: inputPrevCredits = 84
+  } = cgpaOptions;
+
   let totalCurrentCredits = 0;
   let weightedPointsSum = 0;
 
@@ -491,25 +530,47 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
     ? Number((weightedPointsSum / totalCurrentCredits).toFixed(2))
     : 0;
 
-  // Calculate Cumulative CGPA from Past Semesters
+  // Calculate Cumulative CGPA from either single previous CGPA (default) or past semester breakdown
   let totalPastCredits = 0;
   let totalPastWeighted = 0;
+  let previousCgpa = 0;
 
-  pastSemesters.forEach(sem => {
-    const cr = Number(sem.credits) || 20;
-    const sg = Number(sem.sgpa) || 8.0;
-    totalPastCredits += cr;
-    totalPastWeighted += cr * sg;
-  });
-
-  const previousCgpa = totalPastCredits > 0
-    ? Number((totalPastWeighted / totalPastCredits).toFixed(2))
-    : predictedSgpa;
+  if (useDetailedPastSemesters && Array.isArray(pastSemesters) && pastSemesters.length > 0) {
+    pastSemesters.forEach(sem => {
+      const cr = Math.max(0, Number(sem.credits) || 0);
+      const sg = Math.min(10, Math.max(0, Number(sem.sgpa) || 0));
+      totalPastCredits += cr;
+      totalPastWeighted += cr * sg;
+    });
+    previousCgpa = totalPastCredits > 0
+      ? Number((totalPastWeighted / totalPastCredits).toFixed(2))
+      : predictedSgpa;
+  } else {
+    totalPastCredits = Math.max(0, Number(inputPrevCredits) || 0);
+    previousCgpa = Number(Math.min(10, Math.max(0, Number(inputPrevCgpa) || 0)).toFixed(2));
+    totalPastWeighted = totalPastCredits * previousCgpa;
+  }
 
   const totalOverallCredits = totalPastCredits + totalCurrentCredits;
   const predictedCgpa = totalOverallCredits > 0
     ? Number(((totalPastWeighted + weightedPointsSum) / totalOverallCredits).toFixed(2))
     : predictedSgpa;
+
+  const semestersTrend = useDetailedPastSemesters
+    ? [
+        ...pastSemesters.map(s => ({
+          name: s.semester,
+          gpa: Number(s.sgpa) || 0,
+          credits: s.credits,
+          isPredicted: false
+        })),
+        { name: 'Current (Pred)', gpa: predictedSgpa, credits: totalCurrentCredits, isPredicted: true }
+      ]
+    : [
+        { name: 'Prev CGPA', gpa: previousCgpa, credits: totalPastCredits, isPredicted: false },
+        { name: 'Sem SGPA', gpa: predictedSgpa, credits: totalCurrentCredits, isPredicted: true },
+        { name: 'New CGPA', gpa: predictedCgpa, credits: totalOverallCredits, isPredicted: true }
+      ];
 
   return {
     totalCredits: totalCurrentCredits,
@@ -518,9 +579,6 @@ function calculatePredictions(courses, pastSemesters, targetGpa = 8.5) {
     predictedCgpa,
     cgpaChange: Number((predictedCgpa - previousCgpa).toFixed(2)),
     subjects: subjectPredictions,
-    semestersTrend: [
-      ...pastSemesters.map(s => ({ name: s.semester, gpa: Number(s.sgpa) || 8.0, credits: s.credits, isPredicted: false })),
-      { name: 'Sem 5 (Pred)', gpa: predictedSgpa, isPredicted: true }
-    ]
+    semestersTrend
   };
 }

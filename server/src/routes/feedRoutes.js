@@ -8,6 +8,8 @@ import {
   rsvpEvent,
   getFeedPosts,
   createFeedPost,
+  updateFeedPost,
+  deleteFeedPost,
   voteFeedPost,
   voteFeedPoll,
   commentFeedPost
@@ -32,6 +34,8 @@ router.post('/events/:eventId/rsvp', rsvpEvent);
 // Newsfeed Posts & Polls
 router.get('/posts', getFeedPosts);
 router.post('/posts', requireVerified, upload.single('image'), createFeedPost);
+router.put('/posts/:postId', updateFeedPost);
+router.delete('/posts/:postId', deleteFeedPost);
 router.post('/posts/:postId/vote', voteFeedPost);
 router.post('/posts/:postId/poll/vote', voteFeedPoll);
 router.post('/posts/:postId/comment', commentFeedPost);

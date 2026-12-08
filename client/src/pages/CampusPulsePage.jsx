@@ -23,7 +23,9 @@ import {
   Copy,
   Check,
   ExternalLink,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Edit3,
+  Trash2
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -38,6 +40,13 @@ export default function CampusPulsePage() {
   const [savedPostIds, setSavedPostIds] = useState(new Set());
   const [sharePostModal, setSharePostModal] = useState(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [openMenuPostId, setOpenMenuPostId] = useState(null);
+  const [editPostModal, setEditPostModal] = useState(null);
+  const [editContent, setEditContent] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editCategory, setEditCategory] = useState('Campus Buzz');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [brokenImages, setBrokenImages] = useState(new Set());
 
   // Instagram Story Viewer State
   const [activeStoryIdx, setActiveStoryIdx] = useState(null);
@@ -58,6 +67,7 @@ export default function CampusPulsePage() {
   // Post Creator State
   const [postContent, setPostContent] = useState('');
   const [postCategory, setPostCategory] = useState('Campus Buzz');
+  const [postLocation, setPostLocation] = useState('');
   const [postImage, setPostImage] = useState(null);
   const [postImagePreview, setPostImagePreview] = useState(null);
   const [showPollCreator, setShowPollCreator] = useState(false);
@@ -150,7 +160,7 @@ export default function CampusPulsePage() {
   // Toggle Like (Instagram Heart)
   const handleToggleLike = async (post) => {
     const isLiked = post.userVote === 1;
-    const direction = isLiked ? 'none' : 'up';
+    const direction = isLiked ? 0 : 1;
     try {
       const res = await api.post(`/feed/posts/${post._id}/vote`, { direction });
       setPosts((prev) =>
@@ -168,6 +178,49 @@ export default function CampusPulsePage() {
       );
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  // Open Edit Post Modal
+  const handleStartEditPost = (post) => {
+    setEditPostModal(post);
+    setEditContent(post.content || '');
+    setEditLocation(post.location || '');
+    setEditCategory(post.category || 'Campus Buzz');
+    setOpenMenuPostId(null);
+  };
+
+  // Save Edited Post
+  const handleSaveEditPost = async (e) => {
+    e.preventDefault();
+    if (!editPostModal) return;
+    setSavingEdit(true);
+    try {
+      const res = await api.put(`/feed/posts/${editPostModal._id}`, {
+        content: editContent,
+        location: editLocation,
+        category: editCategory
+      });
+      setPosts((prev) =>
+        prev.map((p) => (p._id === editPostModal._id ? { ...p, ...res.data.post } : p))
+      );
+      setEditPostModal(null);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update post.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Delete Post
+  const handleDeletePost = async (post) => {
+    setOpenMenuPostId(null);
+    if (!window.confirm('Delete this post permanently?')) return;
+    try {
+      await api.delete(`/feed/posts/${post._id}`);
+      setPosts((prev) => prev.filter((p) => p._id !== post._id));
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete post.');
     }
   };
 
@@ -243,6 +296,9 @@ export default function CampusPulsePage() {
       const formData = new FormData();
       formData.append('content', postContent.trim());
       formData.append('category', postCategory);
+      if (postLocation.trim()) {
+        formData.append('location', postLocation.trim());
+      }
 
       if (showPollCreator && pollQuestion.trim()) {
         const validOpts = pollOptions.filter((o) => o.trim().length > 0);
@@ -265,6 +321,7 @@ export default function CampusPulsePage() {
       setPosts((prev) => [res.data.post, ...prev]);
       setCreatePostOpen(false);
       setPostContent('');
+      setPostLocation('');
       setPostImage(null);
       setPostImagePreview(null);
       setShowPollCreator(false);
@@ -315,17 +372,17 @@ export default function CampusPulsePage() {
   return (
     <div className="max-w-2xl mx-auto pb-16 space-y-4">
       {/* ============================================================== */}
-      {/* 1. INSTAGRAM STORIES TRAY (TOP HORIZONTAL RAIL)                 */}
+      {/* 1. COMPACT INSTAGRAM STORIES TRAY (TOP HORIZONTAL RAIL)        */}
       {/* ============================================================== */}
-      <div className="p-3.5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-3.5 overflow-x-auto no-scrollbar py-1">
+      <div className="px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-0.5">
           {/* Add Your Story Bubble */}
           <button
             type="button"
             onClick={() => setCreatePulseOpen(true)}
-            className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
+            className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none"
           >
-            <div className="relative w-15 h-15 rounded-full p-[2px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
+            <div className="relative w-11 h-11 rounded-full p-[1.5px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
               {user?.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
@@ -333,15 +390,15 @@ export default function CampusPulsePage() {
                   className="w-full h-full rounded-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-sm">
+                <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-xs">
                   {user?.username?.charAt(0).toUpperCase() || 'U'}
                 </div>
               )}
-              <div className="absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shadow-xs border-2 border-white dark:border-slate-900">
+              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] font-black shadow-xs border-2 border-white dark:border-slate-900">
                 +
               </div>
             </div>
-            <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[64px]">
+            <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[54px]">
               Your Story
             </span>
           </button>
@@ -352,10 +409,10 @@ export default function CampusPulsePage() {
               key={pulse._id}
               type="button"
               onClick={() => openStoryAt(idx)}
-              className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none"
+              className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none"
             >
-              <div className="w-15 h-15 rounded-full p-[2.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform">
-                <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[2px]">
+              <div className="w-11 h-11 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform">
+                <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[1.5px]">
                   {pulse.creatorAvatar ? (
                     <img
                       src={pulse.creatorAvatar}
@@ -363,13 +420,13 @@ export default function CampusPulsePage() {
                       className="w-full h-full rounded-full object-cover"
                     />
                   ) : (
-                    <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-800 dark:text-slate-100 uppercase">
+                    <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-800 dark:text-slate-100 uppercase">
                       {pulse.creatorAlias?.slice(0, 2) || 'ST'}
                     </div>
                   )}
                 </div>
               </div>
-              <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300 truncate max-w-[68px]">
+              <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[58px]">
                 {pulse.creatorUsername || pulse.creatorAlias}
               </span>
             </button>
@@ -514,15 +571,23 @@ export default function CampusPulsePage() {
             const isSaved = savedPostIds.has(post._id);
             const isCommentsExpanded = activeCommentPostId === post._id;
             const pollTotal = post.poll?.totalVotes || 0;
+            const isMenuOpen = openMenuPostId === post._id;
+            const canManagePost =
+              (post.creatorId && user?._id && post.creatorId === user._id) ||
+              (post.creatorUsername && user?.username && post.creatorUsername === user.username) ||
+              (post.creatorAlias && user?.username && post.creatorAlias === user.username) ||
+              user?.role === 'admin' ||
+              user?.username === 'neel_dev';
+            const hasValidImage = post.imageUrl && !brokenImages.has(post._id);
 
             return (
               <article
                 key={post._id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-hidden shadow-xs"
+                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-visible shadow-xs"
               >
                 {/* 1. Instagram Post Header */}
-                <div className="p-3.5 sm:p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
+                <div className="p-3.5 sm:p-4 flex items-center justify-between relative">
+                  <div className="flex items-center gap-3 min-w-0">
                     {/* Avatar with Instagram ring */}
                     <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500 shrink-0">
                       <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[1.5px]">
@@ -540,62 +605,116 @@ export default function CampusPulsePage() {
                       </div>
                     </div>
 
-                    <div>
-                      <div className="flex items-center gap-1.5">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-xs font-bold text-slate-900 dark:text-white">
                           @{post.creatorUsername || post.creatorAlias}
                         </span>
                         <span className="text-[10px] text-slate-400 font-medium">· {formatTimeAgo(post.createdAt)}</span>
                       </div>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 block font-medium">
-                        {post.department || 'Atria Student'}
-                      </span>
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">
+                        {post.location ? (
+                          <span className="inline-flex items-center gap-0.5 text-slate-700 dark:text-slate-300 font-semibold">
+                            <MapPin size={11} className="text-rose-500 shrink-0" />
+                            <span>{post.location}</span>
+                          </span>
+                        ) : (
+                          <span className="truncate">{post.department || 'Atria Student'}</span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
                       {post.category}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setCopiedLink(false);
-                        setSharePostModal(post);
-                      }}
-                      className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
-                      title="Share post"
-                    >
-                      <MoreHorizontal size={16} />
-                    </button>
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setOpenMenuPostId(isMenuOpen ? null : post._id)}
+                        className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                        title="Post options"
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+
+                      {isMenuOpen && (
+                        <div className="absolute right-0 mt-1.5 w-44 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl py-1.5 z-30 text-xs">
+                          {canManagePost && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditPost(post)}
+                                className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium"
+                              >
+                                <Edit3 size={14} className="text-indigo-500" />
+                                <span>Edit Post</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePost(post)}
+                                className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 font-medium"
+                              >
+                                <Trash2 size={14} />
+                                <span>Delete Post</span>
+                              </button>
+                              <div className="my-1 border-t border-slate-100 dark:border-slate-800" />
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuPostId(null);
+                              setCopiedLink(false);
+                              setSharePostModal(post);
+                            }}
+                            className="w-full px-3.5 py-2 text-left flex items-center gap-2 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 font-medium"
+                          >
+                            <Share2 size={14} className="text-slate-400" />
+                            <span>Share to Apps...</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* 2. Media / Image OR Clean Instagram Text Card */}
-                {post.imageUrl ? (
-                  <div className="w-full bg-slate-950 overflow-hidden max-h-[500px] flex items-center justify-center">
-                    <img
-                      src={resolveAssetUrl(post.imageUrl)}
-                      alt="Post content"
-                      className="w-full h-full object-cover max-h-[500px]"
-                    />
-                  </div>
-                ) : (
-                  <div className="px-4 py-3 sm:px-5 sm:py-4 bg-slate-50/70 dark:bg-slate-800/30 border-y border-slate-100 dark:border-slate-800/80 space-y-1.5">
+                {/* 2. Text Message / Caption (ALWAYS ABOVE Photo and Above Like & Comment) */}
+                {(post.title || post.content) && (
+                  <div className="px-3.5 sm:px-4 pb-3 space-y-1">
                     {post.title && (
                       <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
                         {post.title}
                       </h3>
                     )}
                     {post.content && (
-                      <p className="text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                      <p className="text-xs sm:text-sm text-slate-800 dark:text-slate-200 leading-relaxed whitespace-pre-line">
                         {post.content}
                       </p>
                     )}
                   </div>
                 )}
 
-                {/* 3. Action Bar (Heart, Comment, Share, Bookmark) */}
+                {/* 3. Photo / Media (Displayed below location & caption) */}
+                {hasValidImage && (
+                  <div className="w-full bg-slate-50 dark:bg-slate-950 border-y border-slate-100 dark:border-slate-800/80 overflow-hidden max-h-[520px] flex items-center justify-center">
+                    <img
+                      src={resolveAssetUrl(post.imageUrl)}
+                      alt="Post attachment"
+                      onError={() =>
+                        setBrokenImages((prev) => {
+                          const next = new Set(prev);
+                          next.add(post._id);
+                          return next;
+                        })
+                      }
+                      className="w-full h-auto max-h-[520px] object-contain"
+                    />
+                  </div>
+                )}
+
+                {/* 4. Action Bar (Heart, Comment, Share, Bookmark) */}
                 <div className="p-3.5 sm:p-4 space-y-2.5">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
@@ -660,17 +779,6 @@ export default function CampusPulsePage() {
                   <div className="text-xs font-bold text-slate-900 dark:text-white">
                     {likeCount} {likeCount === 1 ? 'like' : 'likes'}
                   </div>
-
-                  {/* Photo Caption (shown below action bar for photo posts, just like Instagram) */}
-                  {post.imageUrl && (post.title || post.content) && (
-                    <div className="text-xs leading-relaxed text-slate-800 dark:text-slate-200">
-                      <span className="font-bold text-slate-900 dark:text-white mr-2">
-                        @{post.creatorUsername || post.creatorAlias}
-                      </span>
-                      {post.title && <span className="font-semibold text-slate-900 dark:text-white mr-1.5">{post.title}</span>}
-                      <span>{post.content}</span>
-                    </div>
-                  )}
 
                   {/* Embedded Poll (if present) */}
                   {post.poll && (
@@ -1023,6 +1131,39 @@ export default function CampusPulsePage() {
                 />
               </div>
 
+              {/* Optional Location Input (free text + quick campus spots) */}
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  Location on Campus (Optional)
+                </label>
+                <div className="relative">
+                  <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-rose-500" />
+                  <input
+                    type="text"
+                    value={postLocation}
+                    onChange={(e) => setPostLocation(e.target.value)}
+                    placeholder="e.g. Canteen, Admin Block, Quadrangle, Lab 326..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <div className="flex items-center gap-1.5 flex-wrap mt-1.5">
+                  {['Canteen', 'Admin Block', 'Library', 'Quadrangle', 'Lab 326'].map((loc) => (
+                    <button
+                      key={loc}
+                      type="button"
+                      onClick={() => setPostLocation(postLocation === loc ? '' : loc)}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium border transition-colors ${
+                        postLocation === loc
+                          ? 'bg-rose-50 border-rose-200 text-rose-600 dark:bg-rose-950/50 dark:border-rose-800 dark:text-rose-300'
+                          : 'bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 hover:bg-slate-100'
+                      }`}
+                    >
+                      {loc}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[10px] font-semibold text-slate-500 mb-1">
                   Category
@@ -1178,6 +1319,91 @@ export default function CampusPulsePage() {
           </div>
         </div>
       )}
+      {/* ============================================================== */}
+      {/* MODAL 5: EDIT POST MODAL                                       */}
+      {/* ============================================================== */}
+      {editPostModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 relative">
+            <button
+              type="button"
+              onClick={() => setEditPostModal(null)}
+              className="absolute top-5 right-5 text-slate-400 hover:text-slate-600 text-lg font-bold"
+            >
+              ×
+            </button>
+
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-4">
+              Edit Post
+            </h2>
+
+            <form onSubmit={handleSaveEditPost} className="space-y-3.5">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  Caption / Text
+                </label>
+                <textarea
+                  rows={4}
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  placeholder="Write a caption..."
+                  className="w-full p-3 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  Location (Optional)
+                </label>
+                <div className="relative">
+                  <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-rose-500" />
+                  <input
+                    type="text"
+                    value={editLocation}
+                    onChange={(e) => setEditLocation(e.target.value)}
+                    placeholder="e.g. Canteen, Admin Block..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                  Category
+                </label>
+                <select
+                  value={editCategory}
+                  onChange={(e) => setEditCategory(e.target.value)}
+                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                >
+                  <option value="Campus Buzz">Campus Buzz</option>
+                  <option value="Tech & Hackathons">Tech & Hackathons</option>
+                  <option value="Lost & Found">Lost & Found</option>
+                  <option value="Academic SOS">Academic SOS</option>
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditPostModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs"
+                >
+                  {savingEdit ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {/* ============================================================== */}
       {/* MODAL 4: SHARE TO OTHER APPS (WHATSAPP, TELEGRAM, COPY, ETC.)  */}
       {/* ============================================================== */}

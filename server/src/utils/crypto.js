@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import { CONFIG } from '../config/index.js';
 
 /**
  * Creates a one-way irreversible SHA-256 hash of an email address.
@@ -35,9 +36,42 @@ export function generateOtp() {
 }
 
 /**
- * Generate a clean random tag for anonymous confessions e.g. "Anon #4827"
+ * Map a user's semester/batch string to a readable academic year label.
  */
-export function generateAnonymousTag() {
-  const num = Math.floor(1000 + Math.random() * 9000);
-  return `Anon #${num}`;
+export function getAcademicYearLabel(semester) {
+  const s = String(semester || '').trim().toUpperCase();
+  if (['I', 'II', '1', '2', '1ST', 'FIRST'].includes(s)) return '1st Yr';
+  if (['III', 'IV', '3', '4', '2ND', 'SECOND'].includes(s)) return '2nd Yr';
+  if (['V', 'VI', '5', '6', '3RD', 'THIRD'].includes(s)) return '3rd Yr';
+  if (['VII', 'VIII', '7', '8', '4TH', 'FOURTH'].includes(s)) return '4th Yr';
+  return '3rd Yr';
+}
+
+/**
+ * Generate a ciphered anonymous handle for confessions that reveals only the user's year
+ * using a keyed HMAC-SHA256 digest of user._id, e.g. "Anon #A9F2 · 3rd Yr".
+ */
+export function generateAnonymousTag(user = null) {
+  const yearLabel = getAcademicYearLabel(user?.semester);
+  const cipherHex = user?._id
+    ? crypto
+        .createHmac('sha256', CONFIG.JWT_SECRET)
+        .update(String(user._id))
+        .digest('hex')
+        .slice(0, 4)
+        .toUpperCase()
+    : crypto.randomBytes(2).toString('hex').toUpperCase();
+  return `Anon #${cipherHex} · ${yearLabel}`;
+}
+
+/**
+ * One-way keyed HMAC hash of (userId, confessionId) so confessions enforce
+ * 1 reaction per user without storing any reversible user ID.
+ */
+export function hashConfessionActor(userId, confessionId) {
+  return crypto
+    .createHmac('sha256', CONFIG.JWT_SECRET)
+    .update(`${String(userId)}:${String(confessionId)}`)
+    .digest('hex')
+    .slice(0, 24);
 }
