@@ -12,8 +12,10 @@ import {
   BarChart2,
   X,
   Plus,
-  Eye,
-  CheckCircle2
+  Flag,
+  MessageCircle,
+  Clock,
+  Ban
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -21,6 +23,9 @@ import { useAuth } from '../context/AuthContext';
 export default function ConfessionsPage() {
   const { isVerified } = useAuth();
   const [confessions, setConfessions] = useState([]);
+  const [myAnonId, setMyAnonId] = useState('');
+  const [mySubmissions, setMySubmissions] = useState([]);
+  const [suspension, setSuspension] = useState(null);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('recent'); // 'recent', 'top', 'popular'
   const [content, setContent] = useState('');
@@ -36,6 +41,16 @@ export default function ConfessionsPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Comments State
+  const [expandedCommentsId, setExpandedCommentsId] = useState(null);
+  const [commentInputs, setCommentInputs] = useState({});
+  const [commentSubmittingId, setCommentSubmittingId] = useState(null);
+
+  // Report Modal State
+  const [reportTarget, setReportTarget] = useState(null); // { confessionId, commentId, label }
+  const [reportReason, setReportReason] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+
   // Lightbox Modal
   const [lightboxImage, setLightboxImage] = useState(null);
 
@@ -45,6 +60,9 @@ export default function ConfessionsPage() {
     try {
       const res = await api.get(`/confessions?filter=${filter}`);
       setConfessions(res.data.confessions || []);
+      if (res.data.myAnonId) setMyAnonId(res.data.myAnonId);
+      setMySubmissions(res.data.mySubmissions || []);
+      setSuspension(res.data.suspension || null);
     } catch (err) {
       console.error(err);
     } finally {
@@ -100,7 +118,12 @@ export default function ConfessionsPage() {
     }
 
     if (!isVerified) {
-      setError('You must be a verified Atria student to post confessions. Your identity is NEVER stored.');
+      setError('You must be a verified Atria student to post in Anonymous Campus Chat.');
+      return;
+    }
+
+    if (suspension?.suspended) {
+      setError(suspension.reason || 'Your anonymous posting privileges are currently suspended.');
       return;
     }
 
@@ -131,7 +154,7 @@ export default function ConfessionsPage() {
       if (imageFile) data.append('image', imageFile);
       if (pollPayload) data.append('poll', JSON.stringify(pollPayload));
 
-      await api.post('/confessions', data, {
+      const res = await api.post('/confessions', data, {
         headers: { 'Content-Type': 'multipart/form-data' }
       });
 
@@ -140,13 +163,93 @@ export default function ConfessionsPage() {
       setShowPollCreator(false);
       setPollQuestion('');
       setPollOptions(['', '']);
-      setSuccess('Anonymous confession posted! Even database admins cannot trace who posted this.');
+
+      if (res.status === 202 || res.data.moderationStatus === 'PENDING_REVIEW') {
+        setSuccess(
+          res.data.message ||
+            'Submitted for safety review. Your post stays hidden until approved by an administrator.'
+        );
+      } else {
+        setSuccess(res.data.message || 'Confession published under your persistent anonymous ID.');
+      }
+
       loadConfessions();
-      setTimeout(() => setSuccess(''), 4500);
+      setTimeout(() => setSuccess(''), 6000);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit confession.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  // Add Comment Handler
+  const handleAddComment = async (confessionId) => {
+    const text = (commentInputs[confessionId] || '').trim();
+    if (!text) return;
+    setCommentSubmittingId(confessionId);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await api.post(`/confessions/${confessionId}/comments`, { content: text });
+      setCommentInputs((prev) => ({ ...prev, [confessionId]: '' }));
+      if (res.status === 202 || res.data.moderationStatus === 'PENDING_REVIEW') {
+        setSuccess(res.data.message || 'Comment held for admin safety review before appearing publicly.');
+      } else if (res.data.comment) {
+        setConfessions((prev) =>
+          prev.map((c) =>
+            c._id === confessionId
+              ? {
+                  ...c,
+                  comments: [...(c.comments || []), res.data.comment],
+                  commentCount: (c.commentCount ?? c.comments?.length ?? 0) + 1
+                }
+              : c
+          )
+        );
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to post comment.');
+    } finally {
+      setCommentSubmittingId(null);
+    }
+  };
+
+  // Student Report Handler (Quarantines immediately on backend)
+  const handleSubmitReport = async (e) => {
+    e.preventDefault();
+    if (!reportTarget) return;
+    const trimmed = reportReason.trim();
+    if (trimmed.length < 4) return;
+    setReportSubmitting(true);
+    try {
+      const res = await api.post(`/confessions/${reportTarget.confessionId}/report`, {
+        reason: trimmed,
+        ...(reportTarget.commentId ? { commentId: reportTarget.commentId } : {})
+      });
+      if (reportTarget.commentId) {
+        setConfessions((prev) =>
+          prev.map((c) =>
+            c._id === reportTarget.confessionId
+              ? {
+                  ...c,
+                  comments: (c.comments || []).filter((cm) => cm.id !== reportTarget.commentId),
+                  commentCount: Math.max(0, (c.commentCount ?? c.comments?.length ?? 1) - 1)
+                }
+              : c
+          )
+        );
+      } else {
+        setConfessions((prev) => prev.filter((c) => c._id !== reportTarget.confessionId));
+      }
+      setReportTarget(null);
+      setReportReason('');
+      setSuccess(res.data?.message || 'Reported and quarantined for administrator review.');
+      setTimeout(() => setSuccess(''), 6000);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not submit report.');
+      setReportTarget(null);
+    } finally {
+      setReportSubmitting(false);
     }
   };
 
@@ -241,18 +344,41 @@ export default function ConfessionsPage() {
         </div>
       </div>
 
-      {/* Zero-Knowledge Privacy Banner */}
+      {/* Pseudonymous Identity & Safety Notice */}
       <div className="p-4 rounded-3xl bg-gradient-to-r from-pink-500/10 via-purple-500/10 to-indigo-500/10 border border-pink-200 dark:border-pink-900/40 flex items-start gap-3">
         <Lock size={18} className="text-pink-600 dark:text-pink-400 flex-shrink-0 mt-0.5" />
-        <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
-          <strong className="text-slate-900 dark:text-white block">
-            Cryptographic Anonymity & Zero Author Logging:
-          </strong>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-            The server verifies you are an authenticated Atria student, but <strong>strips all user IDs, usernames, and IP addresses</strong> before storing the confession or image. Each post receives an un-linkable identifier like <code className="text-pink-600 font-mono">Anon #4827</code>. Even direct database inspection reveals zero author reference.
+        <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1.5 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="text-slate-900 dark:text-white">
+              Pseudonymous Identity & Safety Moderation
+            </strong>
+            {myAnonId && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/80 dark:bg-slate-900/80 border border-pink-200 dark:border-pink-800/60 text-[11px] font-mono font-bold text-pink-600 dark:text-pink-400">
+                Your Persistent ID: {myAnonId}
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            Other students only see your persistent pseudonymous ID (never your name, academic year, section, or department). All posts, comments, polls, and images undergo automated safety moderation, and an encrypted accountability token (decryptable only offline by campus administrators for serious safety violations or reports) is attached to each submission.
           </p>
         </div>
       </div>
+
+      {/* Suspension Notice */}
+      {suspension?.suspended && (
+        <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex items-start gap-2.5 text-xs text-rose-700 dark:text-rose-300">
+          <Ban size={16} className="flex-shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Anonymous posting & commenting suspended</p>
+            <p className="text-[11px] mt-0.5">
+              {suspension.reason || 'Restricted due to moderation policy violation.'}
+              {suspension.suspendedUntil
+                ? ` · Until ${new Date(suspension.suspendedUntil).toLocaleDateString('en-IN')}`
+                : ''}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Post Confession Box */}
       <div className="p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm">
@@ -405,7 +531,7 @@ export default function ConfessionsPage() {
               </span>
               <button
                 type="submit"
-                disabled={submitting || (!content.trim() && !imageFile && !showPollCreator)}
+                disabled={submitting || suspension?.suspended || (!content.trim() && !imageFile && !showPollCreator)}
                 className="px-4 py-2 rounded-xl bg-pink-600 hover:bg-pink-700 text-white font-semibold text-xs shadow-sm shadow-pink-500/20 transition-all flex items-center gap-1.5 disabled:opacity-40"
               >
                 <Send size={13} />
@@ -415,6 +541,44 @@ export default function ConfessionsPage() {
           </div>
         </form>
       </div>
+
+      {/* Author's Held / Flagged / Rejected Submissions Tracker */}
+      {mySubmissions.length > 0 && (
+        <div className="p-4 rounded-3xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 space-y-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300">
+            <Clock size={14} />
+            <span>Your Submissions Under Review / Not Published ({mySubmissions.length})</span>
+          </div>
+          <div className="space-y-2">
+            {mySubmissions.map((sub) => (
+              <div
+                key={sub._id}
+                className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/80 border border-amber-200/60 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="text-slate-800 dark:text-slate-200 font-medium truncate">
+                    {sub.content || (sub.poll?.question ? `Poll: ${sub.poll.question}` : 'Image attachment')}
+                  </p>
+                  {sub.moderationReason && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Note: {sub.moderationReason}
+                    </p>
+                  )}
+                </div>
+                <span
+                  className={`self-start sm:self-center flex-shrink-0 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                    sub.moderationStatus === 'REJECTED' || sub.moderationStatus === 'REMOVED'
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
+                      : 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300'
+                  }`}
+                >
+                  {sub.moderationStatus.replace('_', ' ')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Confessions Stream */}
       {loading ? (
@@ -435,13 +599,30 @@ export default function ConfessionsPage() {
               >
                 {/* Main Confession Content (100% Full Width) */}
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-mono font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/40 px-2.5 py-0.5 rounded-full">
-                      {c.tag}
+                      {c.anonId || c.tag}
                     </span>
-                    <span className="text-[11px] text-slate-400">
-                      {new Date(c.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(c.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReportTarget({
+                            confessionId: c._id,
+                            commentId: null,
+                            label: c.imageUrl ? 'Report confession or photo' : 'Report confession'
+                          });
+                          setReportReason('');
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        title="Report inappropriate content"
+                      >
+                        <Flag size={13} />
+                      </button>
+                    </div>
                   </div>
 
                   {c.content && (
@@ -504,40 +685,209 @@ export default function ConfessionsPage() {
                     </div>
                   )}
 
-                  {/* Emoji Reaction Bar */}
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2 flex-wrap">
-                    {[
-                      { emoji: '❤️', label: 'Love' },
-                      { emoji: '😂', label: 'Haha' },
-                      { emoji: '💀', label: 'Dead' },
-                      { emoji: '🫂', label: 'Hugs' },
-                      { emoji: '🎯', label: 'Accurate' }
-                    ].map((r) => {
-                      const count = c.reactions?.[r.emoji] || 0;
-                      const isActive = c.userReaction === r.emoji;
-                      return (
+                  {/* Emoji Reaction Bar + Vote + Comments Toggle */}
+                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="inline-flex items-center rounded-xl border border-slate-200/70 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 overflow-hidden mr-1">
                         <button
-                          key={r.emoji}
-                          onClick={() => handleReact(c._id, r.emoji)}
-                          className={`px-2.5 py-1 rounded-xl border text-xs flex items-center gap-1.5 transition-colors ${
-                            isActive
-                              ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 shadow-xs'
-                              : 'bg-slate-50 dark:bg-slate-800 hover:bg-pink-50 dark:hover:bg-pink-950/30 border-slate-200/60 dark:border-slate-700'
+                          type="button"
+                          onClick={() => handleVote(c._id, 'up')}
+                          className={`p-1.5 transition-colors ${
+                            c.userVote === 'up'
+                              ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/50'
+                              : 'text-slate-500 hover:text-indigo-600'
                           }`}
-                          title={`${r.label}${isActive ? ' (Your reaction · click to remove)' : ' (1 reaction per post)'}`}
+                          title="Upvote"
                         >
-                          <span>{r.emoji}</span>
-                          <span className={`text-[11px] font-bold ${isActive ? 'text-pink-700 dark:text-pink-300' : 'text-slate-600 dark:text-slate-300'}`}>
-                            {count}
-                          </span>
+                          <ChevronUp size={13} />
                         </button>
-                      );
-                    })}
+                        <span className="px-1.5 text-[11px] font-bold text-slate-700 dark:text-slate-300 font-mono">
+                          {c.score ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleVote(c._id, 'down')}
+                          className={`p-1.5 transition-colors ${
+                            c.userVote === 'down'
+                              ? 'text-rose-600 bg-rose-50 dark:bg-rose-950/50'
+                              : 'text-slate-500 hover:text-rose-600'
+                          }`}
+                          title="Downvote"
+                        >
+                          <ChevronDown size={13} />
+                        </button>
+                      </div>
+
+                      {[
+                        { emoji: '❤️', label: 'Love' },
+                        { emoji: '😂', label: 'Haha' },
+                        { emoji: '💀', label: 'Dead' },
+                        { emoji: '🫂', label: 'Hugs' },
+                        { emoji: '🎯', label: 'Accurate' }
+                      ].map((r) => {
+                        const count = c.reactions?.[r.emoji] || 0;
+                        const isActive = c.userReaction === r.emoji;
+                        return (
+                          <button
+                            key={r.emoji}
+                            onClick={() => handleReact(c._id, r.emoji)}
+                            className={`px-2.5 py-1 rounded-xl border text-xs flex items-center gap-1.5 transition-colors ${
+                              isActive
+                                ? 'bg-pink-50 dark:bg-pink-950/40 border-pink-300 dark:border-pink-700 text-pink-700 dark:text-pink-300 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-800 hover:bg-pink-50 dark:hover:bg-pink-950/30 border-slate-200/60 dark:border-slate-700'
+                            }`}
+                            title={`${r.label}${isActive ? ' (Your reaction · click to remove)' : ' (1 reaction per post)'}`}
+                          >
+                            <span>{r.emoji}</span>
+                            <span className={`text-[11px] font-bold ${isActive ? 'text-pink-700 dark:text-pink-300' : 'text-slate-600 dark:text-slate-300'}`}>
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setExpandedCommentsId(expandedCommentsId === c._id ? null : c._id)}
+                      className="px-2.5 py-1 rounded-xl border border-slate-200/70 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors"
+                    >
+                      <MessageCircle size={13} />
+                      <span>{c.commentCount ?? c.comments?.length ?? 0}</span>
+                      <span>Comments</span>
+                    </button>
                   </div>
+
+                  {/* Collapsible Comments Thread */}
+                  {expandedCommentsId === c._id && (
+                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+                      {(c.comments || []).length === 0 ? (
+                        <p className="text-[11px] text-slate-400">No comments yet. Reply with your persistent anonymous ID.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {(c.comments || []).map((cm) => (
+                            <div
+                              key={cm.id}
+                              className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/70 flex items-start justify-between gap-2"
+                            >
+                              <div className="min-w-0 space-y-0.5">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-[10px] font-mono font-bold text-pink-600 dark:text-pink-400">
+                                    {cm.anonId}
+                                  </span>
+                                  <span className="text-[10px] text-slate-400">
+                                    {new Date(cm.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-700 dark:text-slate-200 break-words">
+                                  {cm.content}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReportTarget({
+                                    confessionId: c._id,
+                                    commentId: cm.id,
+                                    label: `Report comment by ${cm.anonId}`
+                                  });
+                                  setReportReason('');
+                                }}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 flex-shrink-0"
+                                title="Report comment"
+                              >
+                                <Flag size={12} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {!suspension?.suspended && (
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            maxLength={400}
+                            value={commentInputs[c._id] || ''}
+                            onChange={(e) => setCommentInputs((prev) => ({ ...prev, [c._id]: e.target.value }))}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddComment(c._id);
+                              }
+                            }}
+                            placeholder="Write an anonymous comment..."
+                            className="flex-1 px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-pink-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={commentSubmittingId === c._id || !(commentInputs[c._id] || '').trim()}
+                            onClick={() => handleAddComment(c._id)}
+                            className="px-3 py-2 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-semibold disabled:opacity-40 transition-colors flex items-center gap-1"
+                          >
+                            <Send size={12} />
+                            <span>Reply</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Report Modal */}
+      {reportTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                <Flag size={16} className="text-rose-500" />
+                <span>{reportTarget.label}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportTarget(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Reporting immediately hides this item from public view and places it under administrator review.
+            </p>
+            <form onSubmit={handleSubmitReport} className="space-y-3">
+              <textarea
+                rows={3}
+                required
+                minLength={4}
+                maxLength={300}
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                placeholder="Reason for reporting (e.g. harassment, doxxing, vulgarity, inappropriate photo, hate speech)..."
+                className="w-full p-3 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-rose-500"
+              />
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReportTarget(null)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={reportSubmitting || reportReason.trim().length < 4}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-40"
+                >
+                  {reportSubmitting ? 'Quarantining...' : 'Report & Hide'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

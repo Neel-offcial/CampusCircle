@@ -8,6 +8,12 @@ import {
   uploadAcademicDocument,
   getAcademicDocuments
 } from '../controllers/adminController.js';
+import {
+  getModerationDashboard,
+  moderateConfessionItem,
+  toggleAuthorSuspension,
+  logIdentityTokenExport
+} from '../controllers/confessionAdminController.js';
 import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 
@@ -27,5 +33,11 @@ router.get('/cr-applications', requireAdmin, getCRApplications);
 router.post('/cr-applications/:id/approve', requireAdmin, approveCRApplication);
 router.post('/cr-applications/:id/reject', requireAdmin, rejectCRApplication);
 router.post('/academic-documents', requireAdmin, upload.single('file'), uploadAcademicDocument);
+
+// Anonymous Chat & Confession Moderation Console (Super Admin Only)
+router.get('/confessions/moderation', requireAdmin, getModerationDashboard);
+router.post('/confessions/:confessionId/moderate', requireAdmin, moderateConfessionItem);
+router.post('/confessions/:confessionId/suspend', requireAdmin, toggleAuthorSuspension);
+router.post('/confessions/:confessionId/audit-token-access', requireAdmin, logIdentityTokenExport);
 
 export default router;

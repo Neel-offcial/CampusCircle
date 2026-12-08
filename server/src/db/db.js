@@ -30,7 +30,10 @@ export const COLLECTION_TABLES = {
   marketplaceListings: 'marketplace_listings',
   eventRsvps: 'event_rsvps',
   marketplaceConversations: 'marketplace_conversations',
-  timetables: 'timetables'
+  timetables: 'timetables',
+  confessionReports: 'confession_reports',
+  confessionSuspensions: 'confession_suspensions',
+  confessionAuditLogs: 'confession_audit_logs'
 };
 
 function createEmptySchema() {

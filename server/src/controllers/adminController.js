@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/db.js';
+import { isSuperAdmin } from '../middleware/auth.js';
 
 /**
  * Student applies for Class Representative (CR)
@@ -77,11 +78,7 @@ export async function getMyCRStatus(req, res) {
     const applications = await db.find('crApplications', { userId: req.user._id });
     const latestApp = applications.length > 0 ? applications[applications.length - 1] : null;
 
-    const isNeel =
-      req.user.username === 'neel_dev' ||
-      req.user.username === 'neel' ||
-      req.user.username === 'neel_cse22' ||
-      (req.user.email && req.user.email.toLowerCase().includes('neel'));
+    const isNeel = isSuperAdmin(req.user);
 
     res.json({
       role: isNeel ? 'admin' : (user?.role || 'student'),

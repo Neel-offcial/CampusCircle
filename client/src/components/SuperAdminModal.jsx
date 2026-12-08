@@ -13,7 +13,14 @@ import {
   RefreshCw,
   FolderOpen,
   Sparkles,
-  Calendar
+  Calendar,
+  ShieldAlert,
+  KeyRound,
+  Ban,
+  Copy,
+  Eye,
+  Trash2,
+  RotateCcw
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +31,11 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [activeTab, setActiveTab] = useState(initialTab || 'upload'); // 'upload' | 'applications'
   const [applications, setApplications] = useState([]);
   const [documents, setDocuments] = useState([]);
+  const [modStats, setModStats] = useState(null);
+  const [modItems, setModItems] = useState([]);
+  const [modAuditLogs, setModAuditLogs] = useState([]);
+  const [modFilter, setModFilter] = useState('pending'); // 'all' | 'pending' | 'reported' | 'images' | 'approved' | 'rejected'
+  const [copiedTokenInfo, setCopiedTokenInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -65,6 +77,11 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
       if (activeTab === 'applications') {
         const res = await api.get('/admin/cr-applications');
         setApplications(res.data.applications || []);
+      } else if (activeTab === 'moderation') {
+        const res = await api.get('/admin/confessions/moderation');
+        setModStats(res.data.stats || null);
+        setModItems(res.data.items || []);
+        setModAuditLogs(res.data.auditLogs || []);
       } else {
         const res = await api.get('/admin/academic-documents');
         setDocuments(res.data.documents || []);
@@ -158,9 +175,92 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
     }
   }
 
+  async function handleModerateItem(item, action) {
+    setActionLoading(true);
+    setMessage('');
+    try {
+      const payload = {
+        action,
+        ...(item.commentId ? { commentId: item.commentId } : {})
+      };
+      const res = await api.post(`/admin/confessions/${item.confessionId}/moderate`, payload);
+      setMessage(`✓ ${res.data?.message || `Action "${action}" applied.`}`);
+      await loadAdminData();
+    } catch (err) {
+      setMessage(err.response?.data?.message || `Failed to ${action} item.`);
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleToggleSuspend(item) {
+    setActionLoading(true);
+    setMessage('');
+    try {
+      const suspend = !item.isAuthorSuspended;
+      const res = await api.post(`/admin/confessions/${item.confessionId}/suspend`, {
+        ...(item.commentId ? { commentId: item.commentId } : {}),
+        suspend,
+        reason: suspend
+          ? `Admin moderation (${item.moderationCategory || item.moderationStatus})`
+          : 'Restored by administrator',
+        days: 7
+      });
+      setMessage(`✓ ${res.data?.message || (suspend ? 'Author suspended.' : 'Author suspension lifted.')}`);
+      await loadAdminData();
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Failed to update suspension.');
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
+  async function handleCopyEncryptedToken(item) {
+    if (!item.encryptedIdentityToken) {
+      setMessage('No encrypted identity token attached to this legacy item.');
+      return;
+    }
+    try {
+      await api.post(`/admin/confessions/${item.confessionId}/audit-token-access`, {
+        ...(item.commentId ? { commentId: item.commentId } : {}),
+        reason: 'Offline safety audit'
+      });
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(item.encryptedIdentityToken);
+      }
+      setCopiedTokenInfo({
+        anonId: item.anonId,
+        token: item.encryptedIdentityToken
+      });
+      setMessage(`✓ Encrypted token for ${item.anonId} copied (logged to Audit Log). Decrypt locally offline.`);
+      await loadAdminData();
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Failed to export encrypted token.');
+    }
+  }
+
+  const filteredModItems = modItems.filter((it) => {
+    if (modFilter === 'pending') {
+      return it.moderationStatus === 'PENDING_REVIEW' || it.moderationStatus === 'UNDER_REVIEW';
+    }
+    if (modFilter === 'reported') {
+      return (it.reportCount || 0) > 0 || it.moderationStatus === 'UNDER_REVIEW';
+    }
+    if (modFilter === 'images') {
+      return Boolean(it.hasImage);
+    }
+    if (modFilter === 'approved') {
+      return it.moderationStatus === 'APPROVED';
+    }
+    if (modFilter === 'rejected') {
+      return it.moderationStatus === 'REJECTED' || it.moderationStatus === 'REMOVED';
+    }
+    return true;
+  });
+
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="w-full max-w-2xl bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-6 relative max-h-[90vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className={`w-full ${activeTab === 'moderation' ? 'max-w-3xl' : 'max-w-2xl'} bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-6 relative max-h-[90vh] flex flex-col`}>
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-800">
           <div className="flex items-center gap-2.5">
@@ -186,28 +286,39 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
         </div>
 
         {/* Tab Controls */}
-        <div className="flex rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 mt-4 text-xs font-bold">
+        <div className="flex flex-wrap sm:flex-nowrap rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 mt-4 text-xs font-bold gap-1">
           <button
             onClick={() => setActiveTab('applications')}
-            className={`flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'applications'
                 ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-sm'
                 : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
             <Clock size={14} />
-            <span>CR Applications ({applications.filter((a) => a.status === 'pending').length} Pending)</span>
+            <span>CR Apps ({applications.filter((a) => a.status === 'pending').length})</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('moderation')}
+            className={`flex-1 py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'moderation'
+                ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <ShieldAlert size={14} />
+            <span>Anon Moderation</span>
           </button>
           <button
             onClick={() => setActiveTab('upload')}
-            className={`flex-1 py-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+            className={`flex-1 py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
               activeTab === 'upload'
                 ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-sm'
                 : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
             }`}
           >
             <Upload size={14} />
-            <span>Upload Circular / Timetable (PDF)</span>
+            <span>Academic PDFs</span>
           </button>
         </div>
 
@@ -296,8 +407,263 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                 ))
               )}
             </div>
+          ) : activeTab === 'moderation' ? (
+            /* TAB 2: ANONYMOUS CHAT SAFETY MODERATION */
+            <div className="space-y-4">
+              {/* Overview Stats */}
+              {modStats && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                  {[
+                    { label: 'Total Posts', val: modStats.totalConfessions, tone: 'text-slate-900 dark:text-white' },
+                    { label: 'Auto-Approved', val: modStats.autoApproved, tone: 'text-emerald-600' },
+                    { label: 'Pending Review', val: modStats.pendingModeration, tone: 'text-amber-600' },
+                    { label: 'Reported', val: modStats.reportedContent, tone: 'text-rose-600' },
+                    { label: 'Rejected/Rem', val: modStats.rejectedContent, tone: 'text-slate-500' },
+                    { label: 'With Images', val: modStats.flaggedImages, tone: 'text-indigo-600' }
+                  ].map((s) => (
+                    <div
+                      key={s.label}
+                      className="p-2.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700 text-center"
+                    >
+                      <div className={`text-base font-black ${s.tone}`}>{s.val ?? 0}</div>
+                      <div className="text-[10px] font-semibold text-slate-500">{s.label}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Offline Decryption Instructions Banner */}
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
+                <div className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <KeyRound size={13} className="text-purple-600" />
+                  <span>Offline Accountability Key Model</span>
+                </div>
+                <p>
+                  No private key or student plaintext mapping is stored on the server. Copy an item's encrypted token and decrypt locally with your offline key via{' '}
+                  <code className="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-900 font-mono text-[10px]">
+                    node tools/decrypt-confession-identity.mjs --token "..."
+                  </code>
+                </p>
+              </div>
+
+              {copiedTokenInfo && (
+                <div className="p-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-[11px] space-y-1">
+                  <div className="flex items-center justify-between font-bold text-indigo-800 dark:text-indigo-200">
+                    <span>Offline Decrypt Command for {copiedTokenInfo.anonId}</span>
+                    <button onClick={() => setCopiedTokenInfo(null)} className="text-indigo-500">
+                      <X size={13} />
+                    </button>
+                  </div>
+                  <code className="block break-all p-2 rounded-xl bg-white dark:bg-slate-900 text-[10px] font-mono text-slate-700 dark:text-slate-300 select-all">
+                    node tools/decrypt-confession-identity.mjs --token &quot;{copiedTokenInfo.token}&quot;
+                  </code>
+                </div>
+              )}
+
+              {/* Queue Filters */}
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { id: 'pending', label: 'Pending / Flagged' },
+                  { id: 'reported', label: 'Reported' },
+                  { id: 'images', label: 'Images' },
+                  { id: 'approved', label: 'Approved' },
+                  { id: 'rejected', label: 'Rejected / Removed' },
+                  { id: 'all', label: 'All' }
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setModFilter(f.id)}
+                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-colors ${
+                      modFilter === f.id
+                        ? 'bg-purple-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Queue Items */}
+              {filteredModItems.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  No submissions in this moderation filter.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {filteredModItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/40 space-y-2.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono font-bold text-pink-600 dark:text-pink-400 bg-pink-50 dark:bg-pink-950/40 px-2 py-0.5 rounded-full">
+                            {item.anonId}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            {item.contentType}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              item.moderationStatus === 'APPROVED'
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : item.moderationStatus === 'REJECTED' || item.moderationStatus === 'REMOVED'
+                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                            }`}
+                          >
+                            {item.moderationStatus}
+                          </span>
+                          {item.severity && item.severity !== 'LOW' && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 text-white">
+                              {item.severity}
+                            </span>
+                          )}
+                          {item.isAuthorSuspended && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-white">
+                              SUSPENDED
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400">
+                          {new Date(item.createdAt).toLocaleDateString('en-IN', {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+
+                      {item.content && (
+                        <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line bg-slate-50 dark:bg-slate-900/60 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800">
+                          {item.content}
+                        </p>
+                      )}
+
+                      {item.hasImage && item.adminImageUrl && (
+                        <div className="space-y-1">
+                          <div className="text-[10px] font-bold text-slate-500 flex items-center gap-1">
+                            <Eye size={11} />
+                            <span>Quarantined / Private Image Preview (Admin-Only Gated Endpoint)</span>
+                          </div>
+                          <img
+                            src={resolveAssetUrl(item.adminImageUrl)}
+                            alt="Moderated upload"
+                            className="max-h-40 rounded-xl border border-slate-200 dark:border-slate-700 object-contain bg-slate-100 dark:bg-slate-900"
+                          />
+                        </div>
+                      )}
+
+                      {(item.aiReason || (item.reportReasons && item.reportReasons.length > 0)) && (
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
+                          {item.aiReason && (
+                            <div>
+                              <strong>AI/Rule Flag ({item.moderationCategory || 'N/A'}):</strong> {item.aiReason}
+                            </div>
+                          )}
+                          {item.reportReasons?.length > 0 && (
+                            <div className="text-rose-600 dark:text-rose-400">
+                              <strong>Reports ({item.reportCount}):</strong>{' '}
+                              {item.reportReasons.map((r) => r.reason).join(' · ')}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {item.moderationStatus !== 'APPROVED' && (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handleModerateItem(item, item.moderationStatus === 'UNDER_REVIEW' ? 'restore' : 'approve')}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold flex items-center gap-1"
+                          >
+                            {item.moderationStatus === 'UNDER_REVIEW' ? <RotateCcw size={11} /> : <CheckCircle2 size={11} />}
+                            <span>{item.moderationStatus === 'UNDER_REVIEW' ? 'Restore' : 'Approve'}</span>
+                          </button>
+                        )}
+                        {item.moderationStatus !== 'REJECTED' && (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handleModerateItem(item, 'reject')}
+                            className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <XCircle size={11} />
+                            <span>Reject</span>
+                          </button>
+                        )}
+                        {item.moderationStatus !== 'REMOVED' && (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handleModerateItem(item, 'remove')}
+                            className="px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <Trash2 size={11} />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={actionLoading}
+                          onClick={() => handleToggleSuspend(item)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                            item.isAuthorSuspended
+                              ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                              : 'bg-amber-600 hover:bg-amber-700 text-white'
+                          }`}
+                        >
+                          <Ban size={11} />
+                          <span>{item.isAuthorSuspended ? 'Unsuspend' : 'Suspend Anon'}</span>
+                        </button>
+                        {item.encryptedIdentityToken && (
+                          <button
+                            type="button"
+                            disabled={actionLoading}
+                            onClick={() => handleCopyEncryptedToken(item)}
+                            className="px-2.5 py-1 rounded-lg bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-[11px] font-bold flex items-center gap-1"
+                          >
+                            <Copy size={11} />
+                            <span>Copy Encrypted Token</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Recent Audit Logs */}
+              {modAuditLogs.length > 0 && (
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-2">
+                  <h4 className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                    Moderation & Token Access Audit Log
+                  </h4>
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {modAuditLogs.slice(0, 20).map((log) => (
+                      <div
+                        key={log._id}
+                        className="p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-[11px] flex items-center justify-between gap-2"
+                      >
+                        <div className="truncate">
+                          <span className="font-bold text-slate-700 dark:text-slate-200">{log.action}</span>
+                          {log.details && <span className="text-slate-500"> · {log.details}</span>}
+                        </div>
+                        <span className="text-[10px] text-slate-400 flex-shrink-0">
+                          {new Date(log.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
           ) : (
-            /* TAB 2: MASTER ACADEMIC PDF UPLOADER */
+            /* TAB 3: MASTER ACADEMIC PDF UPLOADER */
             <div className="space-y-4">
               <form onSubmit={handleFileUpload} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
                 <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
