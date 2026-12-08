@@ -22,10 +22,12 @@ import {
   AlertCircle,
   HelpCircle,
   Eye,
-  Filter
+  Filter,
+  Share2
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function MarketplacePage() {
   const { user } = useAuth();
@@ -34,6 +36,7 @@ export default function MarketplacePage() {
 
   const [listings, setListings] = useState([]);
   const [selectedListingModal, setSelectedListingModal] = useState(null);
+  const [shareListingModal, setShareListingModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -368,13 +371,21 @@ export default function MarketplacePage() {
               </div>
 
               {/* Action Button */}
-              <div className="p-4 pt-0">
+              <div className="p-4 pt-0 flex items-center gap-2">
                 <button
                   onClick={() => handleStartInquiry(item)}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-sm"
+                  className="flex-1 py-2.5 rounded-xl bg-slate-900 dark:bg-blue-600 hover:bg-blue-600 dark:hover:bg-blue-700 text-white font-bold text-xs transition-colors flex items-center justify-center gap-2 shadow-sm"
                 >
                   <Lock size={12} className="text-blue-400 dark:text-white" />
                   <span>Inquire / Chat Anonymously</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareListingModal(item)}
+                  className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors shrink-0"
+                  title="Share listing preview on WhatsApp & more"
+                >
+                  <Share2 size={14} />
                 </button>
               </div>
             </div>
@@ -753,23 +764,41 @@ export default function MarketplacePage() {
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  const target = selectedListingModal;
-                  setSelectedListingModal(null);
-                  setSearchParams({});
-                  handleStartInquiry(target);
-                }}
-                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
-              >
-                <Lock size={13} />
-                <span>Inquire / Chat Anonymously</span>
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedListingModal;
+                    setSelectedListingModal(null);
+                    setSearchParams({});
+                    handleStartInquiry(target);
+                  }}
+                  className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                >
+                  <Lock size={13} />
+                  <span>Inquire / Chat Anonymously</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareListingModal(selectedListingModal)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center gap-1.5 transition-colors"
+                >
+                  <Share2 size={13} />
+                  <span>Share</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       )}
+
+      {/* Marketplace Listing Share Sheet */}
+      <ShareSheetModal
+        isOpen={Boolean(shareListingModal)}
+        onClose={() => setShareListingModal(null)}
+        kind="listing"
+        item={shareListingModal}
+      />
     </div>
   );
 }

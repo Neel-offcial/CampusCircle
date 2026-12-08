@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Heart,
   MessageCircle,
@@ -20,8 +20,6 @@ import {
   TrendingUp,
   Sparkles,
   Smile,
-  Copy,
-  Check,
   ExternalLink,
   Image as ImageIcon,
   Edit3,
@@ -29,9 +27,12 @@ import {
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function CampusPulsePage() {
   const { user, isVerified } = useAuth();
+  const [searchParams] = useSearchParams();
+  const focusedPostId = searchParams.get('post');
 
   // State
   const [pulses, setPulses] = useState([]);
@@ -39,7 +40,6 @@ export default function CampusPulsePage() {
   const [loading, setLoading] = useState(true);
   const [savedPostIds, setSavedPostIds] = useState(new Set());
   const [sharePostModal, setSharePostModal] = useState(null);
-  const [copiedLink, setCopiedLink] = useState(false);
   const [openMenuPostId, setOpenMenuPostId] = useState(null);
   const [editPostModal, setEditPostModal] = useState(null);
   const [editContent, setEditContent] = useState('');
@@ -102,6 +102,14 @@ export default function CampusPulsePage() {
   useEffect(() => {
     loadPulseData();
   }, [selectedCategory, sortBy]);
+
+  useEffect(() => {
+    if (!focusedPostId || loading || posts.length === 0) return;
+    const el = document.getElementById(`feed-post-${focusedPostId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusedPostId, loading, posts]);
 
   // Instagram Story Auto-Advancer
   useEffect(() => {
@@ -582,8 +590,13 @@ export default function CampusPulsePage() {
 
             return (
               <article
+                id={`feed-post-${post._id}`}
                 key={post._id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 overflow-visible shadow-xs"
+                className={`rounded-3xl bg-white dark:bg-slate-900 border overflow-visible shadow-xs transition-all ${
+                  focusedPostId === post._id
+                    ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                    : 'border-slate-200/80 dark:border-slate-800'
+                }`}
               >
                 {/* 1. Instagram Post Header */}
                 <div className="p-3.5 sm:p-4 flex items-center justify-between relative">
@@ -1407,114 +1420,15 @@ export default function CampusPulsePage() {
       {/* ============================================================== */}
       {/* MODAL 4: SHARE TO OTHER APPS (WHATSAPP, TELEGRAM, COPY, ETC.)  */}
       {/* ============================================================== */}
-      {sharePostModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in"
-          onClick={() => setSharePostModal(null)}
-        >
-          <div
-            className="w-full sm:max-w-sm bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Share Post
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  by @{sharePostModal.creatorUsername || sharePostModal.creatorAlias}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSharePostModal(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 text-lg font-bold"
-              >
-                ×
-              </button>
-            </div>
-
-            {(() => {
-              const postUrl = `${window.location.origin}/?post=${sharePostModal._id}`;
-              const author = sharePostModal.creatorUsername || sharePostModal.creatorAlias;
-              const snippet = (sharePostModal.title || sharePostModal.content || 'Check out this post on CampusCircle').slice(0, 140);
-              const shareText = `@${author} on CampusCircle: "${snippet}"\n${postUrl}`;
-
-              return (
-                <div className="grid grid-cols-2 gap-2.5 text-xs font-semibold">
-                  <a
-                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition-colors"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-xs font-bold">
-                      W
-                    </span>
-                    <span>WhatsApp</span>
-                  </a>
-
-                  <a
-                    href={`https://t.me/share/url?url=${encodeURIComponent(postUrl)}&text=${encodeURIComponent(`@${author}: ${snippet}`)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200/80 dark:border-sky-900 text-sky-700 dark:text-sky-300 hover:bg-sky-100 transition-colors"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-sky-500 text-white flex items-center justify-center text-xs font-bold">
-                      T
-                    </span>
-                    <span>Telegram</span>
-                  </a>
-
-                  <a
-                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(`@${author} on CampusCircle: ${snippet}`)}&url=${encodeURIComponent(postUrl)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-900 flex items-center justify-center text-xs font-bold">
-                      X
-                    </span>
-                    <span>X / Twitter</span>
-                  </a>
-
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(postUrl);
-                      setCopiedLink(true);
-                      setTimeout(() => setCopiedLink(false), 2000);
-                    }}
-                    className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
-                  >
-                    <span className="w-7 h-7 rounded-full bg-indigo-600 text-white flex items-center justify-center">
-                      {copiedLink ? <Check size={14} /> : <Copy size={14} />}
-                    </span>
-                    <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
-                  </button>
-
-                  {typeof navigator !== 'undefined' && navigator.share && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        navigator.share({
-                          title: `Post by @${author} on CampusCircle`,
-                          text: snippet,
-                          url: postUrl
-                        }).catch(() => {})
-                      }
-                      className="col-span-2 flex items-center justify-center gap-2 p-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white transition-colors"
-                    >
-                      <ExternalLink size={14} />
-                      <span>More Apps (System Share)</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      )}
+      {/* ============================================================== */}
+      {/* MODAL 4: DYNAMIC WHATSAPP & SOCIAL SHARE SHEET                 */}
+      {/* ============================================================== */}
+      <ShareSheetModal
+        isOpen={Boolean(sharePostModal)}
+        onClose={() => setSharePostModal(null)}
+        kind="post"
+        item={sharePostModal}
+      />
     </div>
   );
 }

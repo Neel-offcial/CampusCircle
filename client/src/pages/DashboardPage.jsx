@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
   ChevronDown,
@@ -13,14 +13,18 @@ import {
   ShoppingBag,
   Users,
   X,
-  Star
+  Star,
+  Share2
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { resolveAssetUrl } from '../services/api';
 import SuperAdminModal from '../components/SuperAdminModal';
+import ShareSheetModal from '../components/ShareSheetModal';
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusedEventId = searchParams.get('event');
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [myGroups, setMyGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
@@ -30,6 +34,7 @@ export default function DashboardPage() {
   const [currentEventIdx, setCurrentEventIdx] = useState(0);
   const [isEventHovered, setIsEventHovered] = useState(false);
   const [selectedEventModal, setSelectedEventModal] = useState(null);
+  const [shareEventModal, setShareEventModal] = useState(null);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const pointerStartXRef = useRef(null);
   const didSwipeRef = useRef(false);
@@ -171,6 +176,15 @@ export default function DashboardPage() {
       .then((res) => setFeaturedListings((res.data.listings || []).slice(0, 4)))
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!focusedEventId || events.length === 0) return;
+    const idx = events.findIndex((e) => e._id === focusedEventId);
+    if (idx !== -1) {
+      setCurrentEventIdx(idx);
+      setSelectedEventModal(events[idx]);
+    }
+  }, [focusedEventId, events]);
 
   // Auto-slide events every 4.5 seconds unless hovered or dragging
   useEffect(() => {
@@ -408,6 +422,14 @@ export default function DashboardPage() {
                         <span className="text-xs font-semibold text-slate-400 hidden sm:inline">
                           👥 {evt.goingCount || 0} going
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => setShareEventModal(evt)}
+                          className="p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 transition-colors"
+                          title="Invite friends on WhatsApp & more"
+                        >
+                          <Share2 size={14} />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleRsvp(evt._id, 'interested')}
@@ -742,6 +764,14 @@ export default function DashboardPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
+                    onClick={() => setShareEventModal(selectedEventModal)}
+                    className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 text-slate-700 dark:text-slate-200 hover:text-indigo-600 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                  >
+                    <Share2 size={13} />
+                    <span>Invite</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleRsvp(selectedEventModal._id, 'going')}
                     className={'px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-xs ' + (
                       selectedEventModal.userRsvp === 'going'
@@ -798,6 +828,14 @@ export default function DashboardPage() {
           onClose={() => setShowAdminModal(false)}
         />
       )}
+
+      {/* Event Invite Share Sheet */}
+      <ShareSheetModal
+        isOpen={Boolean(shareEventModal)}
+        onClose={() => setShareEventModal(null)}
+        kind="event"
+        item={shareEventModal}
+      />
     </div>
   );
 }

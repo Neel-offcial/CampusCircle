@@ -25,6 +25,7 @@ import marketplaceRoutes from './routes/marketplaceRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import examRoutes from './routes/examRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import shareRoutes from './routes/shareRoutes.js';
 import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
 import { isObjectStorageEnabled, getPublicObjectUrl, STORAGE_BUCKET } from './services/storageService.js';
 
@@ -155,6 +156,8 @@ app.use('/api/marketplace', marketplaceRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/exams', examRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/share', shareRoutes);
+app.use('/share', shareRoutes);
 
 // Periodic alert scan for IA (7 days), Assignments (24h), and Events (24h)
 setInterval(() => {
@@ -186,7 +189,7 @@ const clientDist = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io')) {
+    if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io') || req.path.startsWith('/share')) {
       return next();
     }
     res.sendFile(path.join(clientDist, 'index.html'));
