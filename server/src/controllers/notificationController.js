@@ -41,7 +41,10 @@ export async function unsubscribe(req, res) {
       return res.status(400).json({ message: 'Endpoint is required to unsubscribe.' });
     }
 
-    await unsubscribeUser(endpoint);
+    const removed = await unsubscribeUser(endpoint, req.user._id);
+    if (!removed) {
+      return res.status(404).json({ message: 'No matching push subscription found for your account.' });
+    }
     res.json({ message: 'Push notifications disabled for this device.' });
   } catch (err) {
     console.error('[NotificationController] unsubscribe error:', err);

@@ -37,8 +37,10 @@ export async function getGroups(req, res) {
           db.countDocuments('memberships', { groupId: g._id }),
           db.countDocuments('assignments', { groupId: g._id })
         ]);
+        const { accessCode, ...safeGroup } = g;
         return {
-          ...g,
+          ...safeGroup,
+          ...(membership?.role === 'admin' && accessCode ? { accessCode } : {}),
           isMember: Boolean(membership),
           myRole: membership ? membership.role : null,
           memberCount,
@@ -144,9 +146,11 @@ export async function getGroupById(req, res) {
       db.countDocuments('announcements', { groupId })
     ]);
 
+    const { accessCode, ...safeGroup } = group;
     res.json({
       group: {
-        ...group,
+        ...safeGroup,
+        ...(membership?.role === 'admin' && accessCode ? { accessCode } : {}),
         isMember: Boolean(membership),
         myRole: membership ? membership.role : null,
         memberCount,

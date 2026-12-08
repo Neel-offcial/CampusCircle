@@ -8,7 +8,7 @@ import {
   testPush,
   triggerAlertCheck
 } from '../controllers/notificationController.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -22,6 +22,6 @@ router.get('/alerts', getAlerts);
 router.post('/subscribe', subscribe);
 router.post('/unsubscribe', unsubscribe);
 router.post('/test-push', testPush);
-router.post('/check-alerts', triggerAlertCheck);
+router.post('/check-alerts', requireAdmin, triggerAlertCheck);
 
 export default router;

@@ -74,6 +74,15 @@ export async function requireGroupAdmin(req, res, next) {
   next();
 }
 
+const ADMIN_USERNAMES = new Set(['neel_dev', 'neel', 'neel_cse22']);
+
+function isSuperAdmin(user) {
+  if (!user) return false;
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const matchesAdminEmail = Boolean(adminEmail && user.email?.toLowerCase() === adminEmail);
+  return user.role === 'admin' || ADMIN_USERNAMES.has(user.username) || matchesAdminEmail;
+}
+
 /**
  * Super Administrator Check (Neel / Platform Admin)
  */
@@ -81,13 +90,7 @@ export function requireAdmin(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ message: 'Authentication required.' });
   }
-  const isNeel =
-    req.user.username === 'neel_dev' ||
-    req.user.username === 'neel' ||
-    req.user.username === 'neel_cse22' ||
-    (req.user.email && req.user.email.toLowerCase().includes('neel'));
-
-  if (req.user.role === 'admin' || isNeel) {
+  if (isSuperAdmin(req.user)) {
     req.user.role = 'admin';
     return next();
   }
@@ -101,13 +104,7 @@ export function requireCR(req, res, next) {
   if (!req.user) {
     return res.status(401).json({ message: 'Authentication required.' });
   }
-  const isNeel =
-    req.user.username === 'neel_dev' ||
-    req.user.username === 'neel' ||
-    req.user.username === 'neel_cse22' ||
-    (req.user.email && req.user.email.toLowerCase().includes('neel'));
-
-  if (req.user.role === 'cr' || req.user.role === 'admin' || isNeel) {
+  if (req.user.role === 'cr' || isSuperAdmin(req.user)) {
     return next();
   }
   return res.status(403).json({ message: 'Class Representative (CR) or Administrator access required.' });

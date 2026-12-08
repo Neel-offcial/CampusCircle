@@ -32,14 +32,79 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const server = http.createServer(app);
+
+// Explicit origin allowlist for CORS (browser clients, extensions, and local dev)
+const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(s => s.trim())
+  .filter(Boolean);
+
+const STATIC_ALLOWED_ORIGINS = new Set([
+  'https://campuscircle.atriaedu.workers.dev',
+  'https://campuscircle-pw0k.onrender.com',
+  'https://campuscircle-api-gxny.onrender.com',
+  ...(process.env.CLIENT_URL ? [process.env.CLIENT_URL.trim()] : []),
+  ...EXTRA_ORIGINS
+]);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true; // Non-browser clients / same-origin requests
+  if (STATIC_ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    const parsed = new URL(origin);
+    if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') return true;
+    if (parsed.hostname.endsWith('.atriaedu.workers.dev')) return true;
+    if (parsed.protocol === 'chrome-extension:') return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+const corsOptions = {
+  origin(origin, callback) {
+    if (isOriginAllowed(origin)) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  credentials: true
+};
+
+// Lightweight in-memory rate limiter for auth/OTP endpoints
+function createRateLimiter({ windowMs = 15 * 60 * 1000, max = 30 } = {}) {
+  const hits = new Map();
+  return (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip || 'unknown';
+    let entry = hits.get(key);
+    if (!entry || now > entry.resetAt) {
+      entry = { count: 0, resetAt: now + windowMs };
+      hits.set(key, entry);
+    }
+    entry.count += 1;
+    if (hits.size > 5000) {
+      for (const [k, v] of hits) {
+        if (now > v.resetAt) hits.delete(k);
+      }
+    }
+    if (entry.count > max) {
+      return res.status(429).json({
+        message: 'Too many authentication attempts. Please wait a few minutes and try again.'
+      });
+    }
+    next();
+  };
+}
+
+const authRateLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 30 });
 
 // Initialize Socket.IO
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE']
-  }
+  cors: corsOptions
 });
 
 // Setup sockets
@@ -52,7 +117,7 @@ app.use((req, res, next) => {
 });
 
 // Middleware
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
@@ -74,6 +139,9 @@ app.get('/uploads/:filename', (req, res, next) => {
 });
 
 // API Routes
+app.use('/api/auth/login', authRateLimiter);
+app.use('/api/auth/register', authRateLimiter);
+app.use('/api/auth/edu', authRateLimiter);
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
 app.use('/api/chat', chatRoutes);

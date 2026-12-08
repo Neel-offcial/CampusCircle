@@ -50,18 +50,20 @@ export async function subscribeUser(userId, subscription, userAgent = '') {
 }
 
 /**
- * Remove a browser push subscription by endpoint
+ * Remove a browser push subscription by endpoint (scoped to userId when provided)
  */
-export async function unsubscribeUser(endpoint) {
+export async function unsubscribeUser(endpoint, userId = null) {
   const existing = await db.findOne('pushSubscriptions', {
     'subscription.endpoint': endpoint
   });
 
-  if (existing) {
-    await db.deleteById('pushSubscriptions', existing._id);
-    return true;
+  if (!existing) return false;
+  if (userId && existing.userId !== userId) {
+    return false;
   }
-  return false;
+
+  await db.deleteById('pushSubscriptions', existing._id);
+  return true;
 }
 
 /**
