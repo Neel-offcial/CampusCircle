@@ -32,7 +32,10 @@ export default function LoginPage() {
       await login(demoUsername, demoPass);
       navigate('/');
     } catch (err) {
-      setError('Demo login failed. Make sure server is running.');
+      setError(
+        err.response?.data?.message ||
+          'Demo login failed. If the backend just woke up, wait a few seconds and try again.'
+      );
     } finally {
       setLoading(false);
     }

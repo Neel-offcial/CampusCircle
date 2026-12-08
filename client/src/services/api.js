@@ -1,6 +1,11 @@
 import axios from 'axios';
 
-const rawApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+const envApiUrl = import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+const isCloudflareHost =
+  typeof window !== 'undefined' &&
+  /\.(workers|pages)\.dev$/i.test(window.location.hostname);
+
+const rawApiUrl = envApiUrl || (isCloudflareHost ? 'https://campuscircle-api-gxny.onrender.com' : '');
 
 // Origin of the backend API (empty string in local dev so Vite proxy handles /api, /uploads, /socket.io)
 export const API_ORIGIN = rawApiUrl.replace(/\/api\/?$/, '').replace(/\/+$/, '');
