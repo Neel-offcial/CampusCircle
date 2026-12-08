@@ -17,6 +17,7 @@ import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 import TimetableImporterModal from '../components/TimetableImporterModal';
+import { getCurrentWeekHolidays } from '../data/academicCalendar';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT = {
@@ -77,6 +78,7 @@ export default function AttendancePage() {
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
   const initialDay = WEEKDAYS.includes(todayName) ? todayName : 'Monday';
   const [selectedDay, setSelectedDay] = useState(initialDay);
+  const weekHolidays = getCurrentWeekHolidays();
 
   const loadData = async (targetClass = null) => {
     try {
@@ -456,20 +458,36 @@ export default function AttendancePage() {
             {WEEKDAYS.map((day) => {
               const isSelected = selectedDay === day;
               const isToday = todayName === day;
+              const holidayForDay = weekHolidays[day];
+              const dayClassesCount = (
+                timetable?.days?.find((d) => d.day.toLowerCase() === day.toLowerCase())?.classes || []
+              ).filter((c) => !c.isBreak && (!c.batch || c.batch === 'ALL' || c.batch === userBatch)).length;
+              const isHolidayOrOff = Boolean(holidayForDay) || (Boolean(timetable) && !timetable.isPlaceholder && dayClassesCount === 0);
+
               return (
                 <button
                   key={day}
                   type="button"
                   onClick={() => setSelectedDay(day)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1 ${
+                  title={holidayForDay ? `Holiday: ${holidayForDay.title}` : isHolidayOrOff ? `${day}: No classes scheduled` : day}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap flex items-center gap-1.5 ${
                     isSelected
-                      ? 'bg-indigo-600 text-white shadow-xs'
+                      ? isHolidayOrOff
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'bg-indigo-600 text-white shadow-xs'
+                      : isHolidayOrOff
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   <span>{DAY_SHORT[day]}</span>
+                  {holidayForDay && (
+                    <span className={`text-[9px] font-extrabold uppercase px-1 rounded ${isSelected ? 'bg-white/20 text-white' : 'bg-emerald-200/70 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200'}`}>
+                      Off
+                    </span>
+                  )}
                   {isToday && (
-                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-indigo-500'}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : isHolidayOrOff ? 'bg-emerald-500' : 'bg-indigo-500'}`} />
                   )}
                 </button>
               );
@@ -489,11 +507,35 @@ export default function AttendancePage() {
             </span>
           </div>
 
-          {!filteredClasses || filteredClasses.length === 0 ? (
-            <div className="py-8 text-center text-xs text-slate-400">
-              {timetable?.isPlaceholder
-                ? `No interactive timetable published yet for ${timetable.department} • Sem ${timetable.semester} • Sec ${timetable.section}. Ask your CR or Admin to upload the timetable PDF.`
-                : `No classes scheduled for ${selectedDay}. Enjoy your day off!`}
+          {weekHolidays[selectedDay] ? (
+            <div className="py-7 px-4 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-center space-y-1">
+              <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                No classes today — {weekHolidays[selectedDay].title}!
+              </p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                Enjoy your holiday and recharge for the rest of the week.
+              </p>
+            </div>
+          ) : !filteredClasses || filteredClasses.length === 0 ? (
+            <div className={`py-7 px-4 rounded-2xl border text-center space-y-1 ${
+              timetable?.isPlaceholder
+                ? 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400'
+                : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+            }`}>
+              {timetable?.isPlaceholder ? (
+                <p className="text-xs">
+                  No interactive timetable published yet for {timetable.department} • Sem {timetable.semester} • Sec {timetable.section}. Ask your CR or Admin to upload the timetable PDF.
+                </p>
+              ) : (
+                <>
+                  <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">
+                    No classes today!
+                  </p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                    Nothing scheduled for {selectedDay} — enjoy your day off!
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             filteredClasses.map((c, i) => {

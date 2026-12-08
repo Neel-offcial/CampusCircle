@@ -16,7 +16,8 @@ import {
   Compass,
   Flame,
   ShoppingBag,
-  BookOpen
+  BookOpen,
+  CalendarDays
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -42,6 +43,7 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
   // Academic Suite
   const academicLinks = [
     { to: '/attendance', label: 'Attendance & Time', icon: Clock },
+    { to: '/academic-calendar', label: 'Academic Calendar', icon: CalendarDays },
     { to: '/assignments', label: 'Assignments', icon: FileCheck },
     { to: '/gpa-predictor', label: 'GPA Predictor', icon: TrendingUp },
     { to: '/groups', label: 'My Groups', icon: Users },

@@ -12,6 +12,7 @@ import GroupDetailPage from './pages/GroupDetailPage';
 import AssignmentsPage from './pages/AssignmentsPage';
 import GpaPredictorPage from './pages/GpaPredictorPage';
 import AttendancePage from './pages/AttendancePage';
+import AcademicCalendarPage from './pages/AcademicCalendarPage';
 import ConfessionsPage from './pages/ConfessionsPage';
 import CampusPulsePage from './pages/CampusPulsePage';
 import MarketplacePage from './pages/MarketplacePage';
@@ -61,6 +62,7 @@ export default function App() {
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="gpa-predictor" element={<GpaPredictorPage />} />
         <Route path="attendance" element={<AttendancePage />} />
+        <Route path="academic-calendar" element={<AcademicCalendarPage />} />
         <Route path="confessions" element={<ConfessionsPage />} />
         <Route path="feed" element={<CampusPulsePage />} />
         <Route path="marketplace" element={<MarketplacePage />} />

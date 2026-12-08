@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ShoppingBag,
   Tag,
@@ -28,8 +29,11 @@ import { useAuth } from '../context/AuthContext';
 
 export default function MarketplacePage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedListingId = searchParams.get('listing');
 
   const [listings, setListings] = useState([]);
+  const [selectedListingModal, setSelectedListingModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -86,6 +90,23 @@ export default function MarketplacePage() {
   useEffect(() => {
     loadConversations();
   }, []);
+
+  useEffect(() => {
+    if (!selectedListingId) {
+      setSelectedListingModal(null);
+      return;
+    }
+    const inList = listings.find((item) => item._id === selectedListingId);
+    if (inList) {
+      setSelectedListingModal(inList);
+      return;
+    }
+    api.get(`/marketplace/listings/${selectedListingId}`)
+      .then((res) => {
+        if (res.data.listing) setSelectedListingModal(res.data.listing);
+      })
+      .catch(() => {});
+  }, [selectedListingId, listings]);
 
   // Open / Start an Anonymous Inquiry with Seller
   const handleStartInquiry = async (listing) => {
@@ -266,7 +287,10 @@ export default function MarketplacePage() {
               key={item._id}
               className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between overflow-hidden hover:border-blue-400 dark:hover:border-blue-600 transition-all group"
             >
-              <div>
+              <div
+                onClick={() => setSearchParams({ listing: item._id })}
+                className="cursor-pointer"
+              >
                 {/* Cover Image Banner */}
                 {item.imageUrl ? (
                   <div className="relative h-44 w-full overflow-hidden bg-slate-800">
@@ -649,6 +673,99 @@ export default function MarketplacePage() {
                   </p>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL 3: LISTING DETAIL VIEW (FROM BANNER OR CARD CLICK)       */}
+      {/* ============================================================== */}
+      {selectedListingModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in"
+          onClick={() => {
+            setSelectedListingModal(null);
+            setSearchParams({});
+          }}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800 relative max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {selectedListingModal.imageUrl && (
+              <div className="relative h-52 w-full bg-slate-900 shrink-0">
+                <img
+                  src={resolveAssetUrl(selectedListingModal.imageUrl)}
+                  alt={selectedListingModal.title}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20" />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedListingModal(null);
+                setSearchParams({});
+              }}
+              className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/85 transition-colors"
+            >
+              <X size={16} />
+            </button>
+
+            <div className="p-5 space-y-3 overflow-y-auto text-xs">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                  {selectedListingModal.category}
+                </span>
+                <span className="text-sm font-black text-blue-600 dark:text-blue-400">
+                  {selectedListingModal.price > 0 ? `₹${selectedListingModal.price}` : 'Free / Barter'}
+                </span>
+              </div>
+
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {selectedListingModal.title}
+              </h3>
+
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                {selectedListingModal.description}
+              </p>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] text-slate-400">
+                <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+                  Seller: {selectedListingModal.sellerAlias}
+                </span>
+                <span>{selectedListingModal.deliveryTime}</span>
+              </div>
+
+              {selectedListingModal.tags?.length > 0 && (
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {selectedListingModal.tags.map((tag, idx) => (
+                    <span
+                      key={idx}
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedListingModal;
+                  setSelectedListingModal(null);
+                  setSearchParams({});
+                  handleStartInquiry(target);
+                }}
+                className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+              >
+                <Lock size={13} />
+                <span>Inquire / Chat Anonymously</span>
+              </button>
             </div>
           </div>
         </div>

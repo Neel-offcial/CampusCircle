@@ -1,25 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Calendar,
   ChevronDown,
   ChevronUp,
   ChevronLeft,
   ChevronRight,
-  Clock,
   MapPin,
-  BookOpen,
   ArrowRight,
   ShieldCheck,
   FileUp,
-  FileText,
   ShoppingBag,
   Users,
-  ExternalLink,
-  Lock,
   X,
-  Tag,
-  Sparkles
+  Star
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { resolveAssetUrl } from '../services/api';
@@ -27,24 +21,33 @@ import SuperAdminModal from '../components/SuperAdminModal';
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [myGroups, setMyGroups] = useState([]);
   const [loadingGroups, setLoadingGroups] = useState(true);
 
-  // Happening on Campus State
+  // Happening on Campus State + Horizontal Swipe State
   const [events, setEvents] = useState([]);
   const [currentEventIdx, setCurrentEventIdx] = useState(0);
   const [isEventHovered, setIsEventHovered] = useState(false);
   const [selectedEventModal, setSelectedEventModal] = useState(null);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const pointerStartXRef = useRef(null);
+  const didSwipeRef = useRef(false);
+  const wheelLockRef = useRef(0);
+
+  // Compact Upcoming IA State
+  const [examSchedule, setExamSchedule] = useState(null);
+  const [expandedIaId, setExpandedIaId] = useState(null);
+
+  // Marketplace Banner Previews
+  const [featuredListings, setFeaturedListings] = useState([]);
 
   const userBatch = user?.batch || 'B1';
   const isAdmin =
     user?.role === 'admin' ||
     user?.username === 'neel_dev' ||
     user?.username === 'neel' ||
-    user?.username === 'neel_cse22' ||
-    user?.email?.includes('neel');
+    user?.username === 'neel_cse22';
 
   // Theory IA Schedule Data (Sem V Section C)
   const theoryExams = [
@@ -120,6 +123,32 @@ export default function DashboardPage() {
 
   const activeLabIa = labIaByBatch[userBatch] || labIaByBatch.B1;
 
+  const upcomingIaEntries = (() => {
+    const theorySource = examSchedule?.theoryIa?.length ? examSchedule.theoryIa : theoryExams;
+    const batchLab =
+      examSchedule?.labIa?.find((l) => l.batch === userBatch) ||
+      activeLabIa;
+
+    const list = theorySource.map((t, idx) => ({
+      id: `theory-${t.code || idx}`,
+      name: t.name,
+      date: t.examDate || t.date || 'TBA',
+      type: 'Theory IA',
+      daysLeft: t.daysLeft
+    }));
+
+    if (batchLab) {
+      list.push({
+        id: `lab-${batchLab.code || userBatch}`,
+        name: batchLab.name,
+        date: batchLab.examDate || batchLab.date || 'TBA',
+        type: `Batch ${userBatch} Lab IA`,
+        daysLeft: batchLab.daysLeft
+      });
+    }
+    return list;
+  })();
+
   useEffect(() => {
     // 1. Fetch user enrolled groups
     api.get('/groups/my-groups')
@@ -131,16 +160,77 @@ export default function DashboardPage() {
     api.get('/feed/events')
       .then((res) => setEvents(res.data.events || []))
       .catch(() => {});
+
+    // 3. Fetch upcoming IA schedule
+    api.get('/exams/schedule')
+      .then((res) => setExamSchedule(res.data.schedule || null))
+      .catch(() => {});
+
+    // 4. Fetch selected listings for Campus Marketplace banner
+    api.get('/marketplace/listings?sort=popular')
+      .then((res) => setFeaturedListings((res.data.listings || []).slice(0, 4)))
+      .catch(() => {});
   }, []);
 
-  // Auto-slide events every 4 seconds unless hovered
+  // Auto-slide events every 4.5 seconds unless hovered or dragging
   useEffect(() => {
-    if (events.length <= 1 || isEventHovered) return;
+    if (events.length <= 1 || isEventHovered || dragOffsetPx !== 0) return;
     const timer = setInterval(() => {
       setCurrentEventIdx((prev) => (prev + 1) % events.length);
-    }, 4000);
+    }, 4500);
     return () => clearInterval(timer);
-  }, [events.length, isEventHovered]);
+  }, [events.length, isEventHovered, dragOffsetPx]);
+
+  const goPrevEvent = () => {
+    if (events.length <= 1) return;
+    setCurrentEventIdx((prev) => (prev > 0 ? prev - 1 : events.length - 1));
+  };
+
+  const goNextEvent = () => {
+    if (events.length <= 1) return;
+    setCurrentEventIdx((prev) => (prev + 1) % events.length);
+  };
+
+  const handleBannerPointerDown = (e) => {
+    if (events.length <= 1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointerStartXRef.current = e.clientX;
+    didSwipeRef.current = false;
+  };
+
+  const handleBannerPointerMove = (e) => {
+    if (pointerStartXRef.current === null) return;
+    const delta = e.clientX - pointerStartXRef.current;
+    if (Math.abs(delta) > 8) {
+      didSwipeRef.current = true;
+    }
+    setDragOffsetPx(Math.max(-140, Math.min(140, delta)));
+  };
+
+  const handleBannerPointerEnd = () => {
+    if (pointerStartXRef.current === null) return;
+    if (dragOffsetPx <= -45) {
+      goNextEvent();
+    } else if (dragOffsetPx >= 45) {
+      goPrevEvent();
+    }
+    pointerStartXRef.current = null;
+    setDragOffsetPx(0);
+    setTimeout(() => {
+      didSwipeRef.current = false;
+    }, 60);
+  };
+
+  const handleBannerWheel = (e) => {
+    if (events.length <= 1) return;
+    if (Math.abs(e.deltaX) > Math.abs(e.deltaY) && Math.abs(e.deltaX) > 28) {
+      const now = Date.now();
+      if (now - wheelLockRef.current < 400) return;
+      wheelLockRef.current = now;
+      if (e.deltaX > 0) goNextEvent();
+      else goPrevEvent();
+    }
+  };
 
   const activeEvent = events.length > 0 ? events[currentEventIdx % events.length] : null;
 
@@ -242,84 +332,109 @@ export default function DashboardPage() {
             )}
           </div>
 
-          {/* Clickable Event Card */}
+          {/* Horizontal Swipe Carousel */}
           <div
-            onClick={() => setSelectedEventModal(activeEvent)}
-            className="cursor-pointer rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700 transition-all group"
+            onPointerDown={handleBannerPointerDown}
+            onPointerMove={handleBannerPointerMove}
+            onPointerUp={handleBannerPointerEnd}
+            onPointerCancel={handleBannerPointerEnd}
+            onPointerLeave={handleBannerPointerEnd}
+            onWheel={handleBannerWheel}
+            className="overflow-hidden rounded-2xl touch-pan-y cursor-grab active:cursor-grabbing select-none"
           >
-            {/* Banner Thumbnail */}
-            <div className="relative h-32 sm:h-44 w-full overflow-hidden bg-slate-900">
-              <img
-                src={resolveAssetUrl(activeEvent.imageUrl)}
-                alt={activeEvent.title}
-                className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-black/30 to-black/20" />
+            <div
+              className="flex transition-transform duration-300 ease-out"
+              style={{
+                transform: `translateX(calc(-${(currentEventIdx % events.length) * 100}% + ${dragOffsetPx}px))`
+              }}
+            >
+              {events.map((evt) => (
+                <div
+                  key={evt._id}
+                  onClick={() => {
+                    if (!didSwipeRef.current) {
+                      setSelectedEventModal(evt);
+                    }
+                  }}
+                  className="w-full shrink-0 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
+                >
+                  {/* Banner Thumbnail */}
+                  <div className="relative h-32 sm:h-44 w-full overflow-hidden bg-slate-900">
+                    <img
+                      src={resolveAssetUrl(evt.imageUrl)}
+                      alt={evt.title}
+                      draggable={false}
+                      className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-black/30 to-black/20" />
 
-              <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-rose-600 text-white shadow-xs">
-                  {activeEvent.category}
-                </span>
-                {activeEvent.urgency && (
-                  <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400 text-slate-950">
-                    {activeEvent.urgency}
-                  </span>
-                )}
-              </div>
+                    <div className="absolute top-3 left-3 flex items-center gap-1.5">
+                      <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-rose-600 text-white shadow-xs">
+                        {evt.category}
+                      </span>
+                      {evt.urgency && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[9px] font-bold bg-amber-400 text-slate-950">
+                          {evt.urgency}
+                        </span>
+                      )}
+                    </div>
 
-              <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white">
-                <span className="text-xs font-mono font-bold text-amber-300">
-                  {activeEvent.date}
-                </span>
-                <span className="text-[10px] text-white/80 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
-                  Tap for Details &rarr;
-                </span>
-              </div>
-            </div>
+                    <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-white">
+                      <span className="text-xs font-mono font-bold text-amber-300">
+                        {evt.date}
+                      </span>
+                      <span className="text-[10px] text-white/80 bg-black/40 px-2 py-0.5 rounded-full backdrop-blur-xs">
+                        {events.length > 1 ? 'Swipe or Tap for Details →' : 'Tap for Details →'}
+                      </span>
+                    </div>
+                  </div>
 
-            {/* Details & RSVP */}
-            <div className="p-3.5 sm:p-4 space-y-2">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
-                {activeEvent.title}
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                {activeEvent.description}
-              </p>
+                  {/* Details & RSVP */}
+                  <div className="p-3.5 sm:p-4 space-y-2">
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                      {evt.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
+                      {evt.description}
+                    </p>
 
-              <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[50%]">
-                  <MapPin size={13} className="text-rose-500 shrink-0" />
-                  <span className="truncate">{activeEvent.venue}</span>
+                    <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[50%]">
+                        <MapPin size={13} className="text-rose-500 shrink-0" />
+                        <span className="truncate">{evt.venue}</span>
+                      </div>
+
+                      <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+                        <span className="text-xs font-semibold text-slate-400 hidden sm:inline">
+                          👥 {evt.goingCount || 0} going
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRsvp(evt._id, 'interested')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+                            evt.userRsvp === 'interested'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                          }`}
+                        >
+                          {evt.userRsvp === 'interested' ? '★ Interested' : '☆ Interested'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRsvp(evt._id, 'going')}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
+                            evt.userRsvp === 'going'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-rose-600 hover:bg-rose-700 text-white'
+                          }`}
+                        >
+                          {evt.userRsvp === 'going' ? '✓ Going' : '+ Going'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-
-                <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                  <span className="text-xs font-semibold text-slate-400 hidden sm:inline">
-                    👥 {activeEvent.goingCount || 0} going
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRsvp(activeEvent._id, 'interested')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
-                      activeEvent.userRsvp === 'interested'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    {activeEvent.userRsvp === 'interested' ? '★ Interested' : '☆ Interested'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleRsvp(activeEvent._id, 'going')}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
-                      activeEvent.userRsvp === 'going'
-                        ? 'bg-emerald-600 text-white'
-                        : 'bg-rose-600 hover:bg-rose-700 text-white'
-                    }`}
-                  >
-                    {activeEvent.userRsvp === 'going' ? '✓ Going' : '+ Going'}
-                  </button>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
 
@@ -343,90 +458,68 @@ export default function DashboardPage() {
       )}
 
       {/* ============================================================== */}
-      {/* 2. MINIMALIST CALM IA-2 CARD (NO RED DISTRACTION, DIRECT DATA) */}
+      {/* 2. COMPACT UPCOMING IA SECTION (CLICK ENTRY TO REVEAL DATE)    */}
       {/* ============================================================== */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
-        {/* Header - Calm & Direct */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-              AI Concepts (BAICB501) IA approaching in 4 days (Dec 4)
+            <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              Upcoming Internal Assessments
             </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
-              Continuous Internal Evaluation - II • Room LE52 • 09:30 AM
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Tap an assessment subject to view scheduled date details
             </p>
           </div>
-
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300">
-            <span className="font-semibold text-slate-900 dark:text-white">Batch {userBatch} Lab IA:</span>
-            <span className="font-medium text-indigo-600 dark:text-indigo-400">
-              {activeLabIa.name} ({activeLabIa.date})
-            </span>
-          </div>
+          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-300 self-start sm:self-auto">
+            {upcomingIaEntries.length} Upcoming
+          </span>
         </div>
 
-        {/* Timetable Direct Display */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-              Theory IA Timetable (Sem V Sec C)
-            </span>
-            <span className="text-[11px] font-mono text-slate-400">
-              Room LE52
-            </span>
-          </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {upcomingIaEntries.map((exam) => {
+            const isExpanded = expandedIaId === exam.id;
+            return (
+              <div
+                key={exam.id}
+                className={`rounded-2xl border transition-all ${
+                  isExpanded
+                    ? 'bg-indigo-50/50 dark:bg-indigo-950/25 border-indigo-200 dark:border-indigo-800/70'
+                    : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setExpandedIaId(isExpanded ? null : exam.id)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">
+                    {exam.name}
+                  </span>
+                  <span className="text-slate-400 shrink-0">
+                    {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                  </span>
+                </button>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200/80 dark:border-slate-800">
-            <table className="w-full text-left text-xs border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                  <th className="py-2.5 px-3">Date</th>
-                  <th className="py-2.5 px-3">Subject</th>
-                  <th className="py-2.5 px-3">Time</th>
-                  <th className="py-2.5 px-3">Portions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                {theoryExams.map((exam) => (
-                  <tr
-                    key={exam.code}
-                    className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors ${
-                      exam.isNext ? 'bg-indigo-50/40 dark:bg-indigo-950/20 font-medium' : ''
-                    }`}
-                  >
-                    <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                      {exam.date}
-                    </td>
-                    <td className="py-2.5 px-3">
-                      <div className="font-semibold text-slate-900 dark:text-slate-100">{exam.name}</div>
-                      <span className="text-[10px] font-mono text-slate-400">{exam.code}</span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                      {exam.time}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 text-[11px]">
-                      {exam.portions}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* User's Batch Lab Slot Highlight Strip */}
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <span className="font-bold text-slate-900 dark:text-white mr-2">
-                Your Lab Slot (Batch {userBatch}):
-              </span>
-              <span className="font-semibold text-indigo-600 dark:text-indigo-400">
-                {activeLabIa.name} ({activeLabIa.code})
-              </span>
-            </div>
-            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-              {activeLabIa.date} • {activeLabIa.time} • {activeLabIa.room}
-            </div>
-          </div>
+                {isExpanded && (
+                  <div className="px-3.5 pb-3 pt-1.5 border-t border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-300">
+                        {exam.type}
+                      </span>
+                      <span className="font-semibold text-slate-700 dark:text-slate-200">
+                        {exam.date}
+                      </span>
+                    </div>
+                    {exam.daysLeft ? (
+                      <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        In {exam.daysLeft} days
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
 
@@ -483,20 +576,17 @@ export default function DashboardPage() {
       </div>
 
       {/* ============================================================== */}
-      {/* 4. LARGER MINIMALIST MARKETPLACE BANNER (MATCHES APP PALETTE)  */}
+      {/* 4. CAMPUS MARKETPLACE BANNER WITH CLICKABLE POST PREVIEWS      */}
       {/* ============================================================== */}
-      <Link
-        to="/marketplace"
-        className="block p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 shadow-xs transition-all group cursor-pointer"
-      >
+      <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0 group-hover:scale-105 transition-transform">
+            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-100 dark:border-indigo-900/60 flex items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
               <ShoppingBag size={24} />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                   Campus Student Marketplace
                 </h3>
                 <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
@@ -507,30 +597,75 @@ export default function DashboardPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-                Buy, sell, or rent semester essentials from peers — scientific calculators, lab coats & kits, mini-drafters, handwritten notes, tech gadgets, and bicycles.
+                Buy, sell, or rent semester essentials from peers — scientific calculators, lab coats & kits, handwritten notes, projects, and student gigs.
               </p>
-              {/* Category Pills Strip */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                {['Calculators', 'Lab Coats', 'Mini Drafters', 'Notes & Textbooks', 'Cycles'].map((cat) => (
-                  <span
-                    key={cat}
-                    className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400"
-                  >
-                    {cat}
-                  </span>
-                ))}
-              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start md:self-center shrink-0 pt-2 md:pt-0">
-            <span className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs">
-              <span>Browse Marketplace</span>
-              <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
-            </span>
-          </div>
+          <Link
+            to="/marketplace"
+            className="self-start md:self-center shrink-0 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-xs group"
+          >
+            <span>Browse Marketplace</span>
+            <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+          </Link>
         </div>
-      </Link>
+
+        {/* Selected Marketplace Listing Previews */}
+        {featuredListings.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            {featuredListings.map((item) => (
+              <Link
+                key={item._id}
+                to={`/marketplace?listing=${item._id}`}
+                className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 hover:border-indigo-300 dark:hover:border-indigo-700 overflow-hidden transition-all group flex flex-col justify-between"
+              >
+                <div>
+                  {item.imageUrl ? (
+                    <div className="relative h-28 w-full overflow-hidden bg-slate-900">
+                      <img
+                        src={resolveAssetUrl(item.imageUrl)}
+                        alt={item.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-black bg-indigo-600 text-white shadow-xs">
+                        {item.price > 0 ? `₹${item.price}` : 'Free'}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="h-20 w-full bg-indigo-50/70 dark:bg-indigo-950/30 px-3 py-2.5 flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-md bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-800">
+                        {item.category}
+                      </span>
+                      <span className="text-xs font-black text-indigo-600 dark:text-indigo-400">
+                        {item.price > 0 ? `₹${item.price}` : 'Free'}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="p-3 space-y-1">
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
+                      {item.title}
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                      {item.description}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="px-3 pb-2.5 flex items-center justify-between text-[10px] text-slate-400">
+                  <span className="font-semibold text-indigo-600 dark:text-indigo-400 truncate">
+                    {item.sellerAlias}
+                  </span>
+                  <span className="flex items-center gap-0.5 text-amber-500 font-bold shrink-0">
+                    <Star size={10} fill="currentColor" /> {item.sellerRating || 4.9}
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* ============================================================== */}
       {/* EVENT DETAILS MODAL                                           */}
