@@ -413,6 +413,7 @@ export default function AttendancePage() {
                   title="Preview Department Timetable"
                 >
                   <option value="Computer Science and Engineering">CSE</option>
+                  <option value="Computer Science and Design">CSD</option>
                   <option value="Information Science and Engineering">ISE</option>
                   <option value="Artificial Intelligence and Machine Learning">AIML</option>
                   <option value="Electronics and Communication Engineering">ECE</option>

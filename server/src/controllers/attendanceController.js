@@ -3,7 +3,7 @@ import path from 'path';
 import { CONFIG } from '../config/index.js';
 import { db } from '../db/db.js';
 import { fetchAtriaPortalRecords } from '../services/atriaPortalService.js';
-import { parseTimetableWithGemini } from '../services/timetableParserService.js';
+import { parseTimetableWithGemini, parseAllTimetablesWithGemini } from '../services/timetableParserService.js';
 import { isSuperAdmin } from '../middleware/auth.js';
 import { applyPortalDataToGpa } from './gpaController.js';
 
@@ -297,6 +297,9 @@ const DEPT_ALIASES = {
   aiml: 'Artificial Intelligence and Machine Learning',
   'ai&ml': 'Artificial Intelligence and Machine Learning',
   'artificial intelligence and machine learning': 'Artificial Intelligence and Machine Learning',
+  csd: 'Computer Science and Design',
+  'cs&d': 'Computer Science and Design',
+  'computer science and design': 'Computer Science and Design',
   ece: 'Electronics and Communication Engineering',
   ec: 'Electronics and Communication Engineering',
   'electronics and communication engineering': 'Electronics and Communication Engineering',
@@ -457,16 +460,85 @@ export async function parseTimetablePdf(req, res) {
       return res.status(400).json({ message: 'Please attach a timetable PDF or image file.' });
     }
 
+    const fileBuffer = req.file.buffer || (req.file.path ? fs.readFileSync(req.file.path) : null);
+    if (!fileBuffer) {
+      return res.status(400).json({ message: 'Could not read uploaded file contents.' });
+    }
+
+    const isAllClasses =
+      req.body.allClasses === 'true' ||
+      req.body.allClasses === true ||
+      normalizeSection(req.body.section) === 'ALL' ||
+      req.body.semester === 'All Semesters';
+
+    const pdfUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
+
+    if (isAllClasses) {
+      if (!isSuperAdmin(req.user)) {
+        return res.status(403).json({
+          message: 'Only Super Administrators can batch-import timetables across multiple classes.'
+        });
+      }
+
+      const extractedList = await parseAllTimetablesWithGemini({
+        buffer: fileBuffer,
+        mimeType: req.file.mimetype || 'application/pdf',
+        academicYear: req.body.academicYear || '2026-27'
+      });
+
+      let pdfDocument = null;
+      if (req.body.savePdfDocument !== 'false') {
+        pdfDocument = await db.insertOne('academicDocuments', {
+          title: req.body.title?.trim() || req.file.originalname || 'Master Multi-Class Timetable',
+          type: 'timetable',
+          department: req.body.department || 'All Departments',
+          semester: req.body.semester || 'All Semesters',
+          section: 'ALL',
+          academicYear: req.body.academicYear || '2026-27',
+          filename: req.file.filename,
+          originalName: req.file.originalname,
+          fileUrl: pdfUrl,
+          fileSize: req.file.size,
+          mimeType: req.file.mimetype,
+          uploadedBy: req.user.fullName || req.user.username,
+          uploadedAt: new Date().toISOString()
+        });
+      }
+
+      const publishedTimetables = [];
+      for (const item of extractedList) {
+        const saved = await upsertTimetableRecord(req.user, {
+          ...item,
+          pdfUrl
+        });
+        publishedTimetables.push(saved);
+        if (req.io) {
+          req.io.emit('timetable:updated', {
+            department: saved.department,
+            semester: saved.semester,
+            section: saved.section
+          });
+        }
+      }
+
+      const summary = publishedTimetables
+        .map((t) => `${t.department} (Sem ${t.semester} Sec ${t.section})`)
+        .join(', ');
+
+      return res.json({
+        message: `✓ Extracted and updated ${publishedTimetables.length} class timetables from PDF: ${summary}`,
+        count: publishedTimetables.length,
+        timetables: publishedTimetables,
+        parsedTimetable: publishedTimetables[0] || null,
+        pdfDocument
+      });
+    }
+
     const target = resolveTargetClass(req.user, req.body);
     if (!canManageClassTimetable(req.user, target)) {
       return res.status(403).json({
         message: 'CR accounts can only import timetables for their assigned department, semester, and section.'
       });
-    }
-
-    const fileBuffer = req.file.buffer || (req.file.path ? fs.readFileSync(req.file.path) : null);
-    if (!fileBuffer) {
-      return res.status(400).json({ message: 'Could not read uploaded file contents.' });
     }
 
     const parsedTimetable = await parseTimetableWithGemini({
@@ -478,7 +550,6 @@ export async function parseTimetablePdf(req, res) {
       academicYear: req.body.academicYear || '2026-27'
     });
 
-    const pdfUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
     let pdfDocument = null;
 
     if (req.body.savePdfDocument !== 'false') {
@@ -583,17 +654,11 @@ export async function parseExistingTimetableDoc(req, res) {
       return res.status(404).json({ message: 'Academic document not found.' });
     }
 
-    const target = resolveTargetClass(req.user, {
-      department: req.body.department || doc.department,
-      semester: req.body.semester || doc.semester,
-      section: req.body.section || doc.section || 'C'
-    });
-
-    if (!canManageClassTimetable(req.user, target)) {
-      return res.status(403).json({
-        message: 'CR accounts can only apply timetables for their assigned class.'
-      });
-    }
+    const isAllClasses =
+      req.body.allClasses === true ||
+      req.body.allClasses === 'true' ||
+      normalizeSection(req.body.section || doc.section) === 'ALL' ||
+      doc.semester === 'All Semesters';
 
     let fileBuffer = null;
     if (doc.fileUrl && /^https?:\/\//i.test(doc.fileUrl)) {
@@ -611,6 +676,58 @@ export async function parseExistingTimetableDoc(req, res) {
 
     if (!fileBuffer) {
       return res.status(404).json({ message: 'Stored timetable PDF file is unavailable.' });
+    }
+
+    if (isAllClasses) {
+      if (!isSuperAdmin(req.user)) {
+        return res.status(403).json({
+          message: 'Only Super Administrators can batch-import all classes from a multi-page PDF.'
+        });
+      }
+
+      const extractedList = await parseAllTimetablesWithGemini({
+        buffer: fileBuffer,
+        mimeType: doc.mimeType || 'application/pdf',
+        academicYear: doc.academicYear || '2026-27'
+      });
+
+      const publishedTimetables = [];
+      for (const item of extractedList) {
+        const saved = await upsertTimetableRecord(req.user, {
+          ...item,
+          pdfUrl: doc.fileUrl
+        });
+        publishedTimetables.push(saved);
+        if (req.io) {
+          req.io.emit('timetable:updated', {
+            department: saved.department,
+            semester: saved.semester,
+            section: saved.section
+          });
+        }
+      }
+
+      const summary = publishedTimetables
+        .map((t) => `${t.department} (Sem ${t.semester} Sec ${t.section})`)
+        .join(', ');
+
+      return res.json({
+        message: `✓ Extracted and updated ${publishedTimetables.length} class timetables from PDF: ${summary}`,
+        count: publishedTimetables.length,
+        timetables: publishedTimetables
+      });
+    }
+
+    const target = resolveTargetClass(req.user, {
+      department: req.body.department || doc.department,
+      semester: req.body.semester || doc.semester,
+      section: req.body.section || doc.section || 'C'
+    });
+
+    if (!canManageClassTimetable(req.user, target)) {
+      return res.status(403).json({
+        message: 'CR accounts can only apply timetables for their assigned class.'
+      });
     }
 
     const parsedTimetable = await parseTimetableWithGemini({

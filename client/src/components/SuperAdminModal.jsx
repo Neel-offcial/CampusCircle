@@ -41,9 +41,9 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [uploadData, setUploadData] = useState({
     title: '',
     type: 'timetable', // 'timetable' | 'calendar'
-    department: 'Computer Science and Engineering',
+    department: 'All Departments',
     semester: 'V',
-    section: 'C',
+    section: 'ALL',
     academicYear: '2026-27',
     autoParseInteractive: true
   });
@@ -314,8 +314,9 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       onChange={(e) => setUploadData({ ...uploadData, department: e.target.value })}
                       className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                     >
-                      <option value="All Departments">All Departments (General Circular)</option>
+                      <option value="All Departments">All Departments (Auto-Detect Pages)</option>
                       <option value="Computer Science and Engineering">Computer Science & Engineering (CSE)</option>
+                      <option value="Computer Science and Design">Computer Science & Design (CSD)</option>
                       <option value="Information Science and Engineering">Information Science & Engineering (ISE)</option>
                       <option value="Artificial Intelligence and Machine Learning">AI & Machine Learning (AIML)</option>
                       <option value="Electronics and Communication Engineering">Electronics & Communication (ECE)</option>
@@ -371,11 +372,11 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                         onChange={(e) => setUploadData({ ...uploadData, section: e.target.value })}
                         className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                       >
-                        <option value="A">Section A</option>
-                        <option value="B">Section B</option>
-                        <option value="C">Section C</option>
-                        <option value="D">Section D</option>
-                        <option value="ALL">All Sections</option>
+                        <option value="ALL">All Classes in PDF (Auto-Detect All Pages)</option>
+                        <option value="A">Section A only</option>
+                        <option value="B">Section B only</option>
+                        <option value="C">Section C only</option>
+                        <option value="D">Section D only</option>
                       </select>
                     </div>
                   )}
@@ -471,9 +472,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                             setMessage('');
                             try {
                               const res = await api.post(`/attendance/timetable/parse-document/${doc._id}`, {
-                                department: doc.department,
-                                semester: doc.semester,
-                                section: doc.section || uploadData.section || 'C'
+                                allClasses: true
                               });
                               setMessage(res.data.message);
                             } catch (err) {
@@ -485,7 +484,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                           className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white flex items-center gap-1"
                         >
                           <Sparkles size={11} />
-                          <span>{syncingDocId === doc._id ? 'Extracting...' : 'Update Cards'}</span>
+                          <span>{syncingDocId === doc._id ? 'Extracting All...' : 'Extract All Classes'}</span>
                         </button>
                       )}
                       <a

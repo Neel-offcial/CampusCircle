@@ -18,6 +18,7 @@ import api from '../services/api';
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DEPARTMENTS = [
   'Computer Science and Engineering',
+  'Computer Science and Design',
   'Information Science and Engineering',
   'Artificial Intelligence and Machine Learning',
   'Electronics and Communication Engineering',
@@ -26,7 +27,7 @@ const DEPARTMENTS = [
   'Civil Engineering'
 ];
 const SEMESTERS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
-const SECTIONS = ['A', 'B', 'C', 'D', 'ALL'];
+const SECTIONS = ['A', 'B', 'C', 'D'];
 
 export default function TimetableImporterModal({ isOpen, onClose, user, onSaved }) {
   const isAdmin =
@@ -125,6 +126,53 @@ export default function TimetableImporterModal({ isOpen, onClose, user, onSaved 
       setStatusMsg({
         type: 'error',
         text: err.response?.data?.message || 'Failed to extract timetable from file.'
+      });
+    } finally {
+      setParsing(false);
+    }
+  }
+
+  async function handleParseAllClasses() {
+    if (!selectedFile) {
+      setStatusMsg({ type: 'error', text: 'Select a PDF or timetable photo first.' });
+      return;
+    }
+
+    setParsing(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      formData.append('allClasses', 'true');
+      formData.append('autoPublish', 'true');
+      formData.append('savePdfDocument', 'true');
+
+      const res = await api.post('/attendance/timetable/parse-pdf', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      const list = res.data.timetables || [];
+      if (list.length > 0) {
+        const first = list[0];
+        setDepartment(first.department);
+        setSemester(first.semester);
+        setSection(first.section);
+        setRoomNo(first.roomNo || '');
+        setClassCoordinator(first.classCoordinator || '');
+        setPdfUrl(first.pdfUrl || null);
+        setDays(first.days || []);
+        if (first.days?.length > 0) setActiveDay(first.days[0].day);
+        if (onSaved) onSaved(first);
+      }
+
+      setStatusMsg({
+        type: 'success',
+        text: res.data.message || `Published ${list.length} classes from PDF!`
+      });
+    } catch (err) {
+      setStatusMsg({
+        type: 'error',
+        text: err.response?.data?.message || 'Failed to batch-extract all classes from file.'
       });
     } finally {
       setParsing(false);
@@ -329,15 +377,28 @@ export default function TimetableImporterModal({ isOpen, onClose, user, onSaved 
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleParseFile}
-              disabled={parsing || !selectedFile}
-              className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-            >
-              {parsing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-              <span>{parsing ? 'Extracting...' : 'Parse PDF & Fill Grid'}</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={handleParseAllClasses}
+                  disabled={parsing || !selectedFile}
+                  className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  {parsing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                  <span>{parsing ? 'Extracting All...' : 'Import ALL Classes in PDF'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleParseFile}
+                disabled={parsing || !selectedFile}
+                className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+              >
+                {parsing ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+                <span>{parsing ? 'Extracting...' : `Extract Only ${semester} ${section}`}</span>
+              </button>
+            </div>
           </div>
 
           {statusMsg.text && (
