@@ -11,19 +11,25 @@ import {
   Download,
   AlertCircle,
   RefreshCw,
-  FolderOpen
+  FolderOpen,
+  Sparkles,
+  Calendar
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import TimetableImporterModal from './TimetableImporterModal';
 
 export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload' }) {
   if (!isOpen) return null;
 
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'upload'); // 'upload' | 'applications'
   const [applications, setApplications] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [message, setMessage] = useState('');
+  const [showTimetableEditor, setShowTimetableEditor] = useState(false);
 
   // Sync tab when initialTab changes or modal opens
   useEffect(() => {
@@ -38,7 +44,9 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
     type: 'timetable', // 'timetable' | 'calendar'
     department: 'Computer Science and Engineering',
     semester: 'V',
-    academicYear: '2026-27'
+    section: 'C',
+    academicYear: '2026-27',
+    autoParseInteractive: true
   });
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploading, setUploading] = useState(false);
@@ -102,6 +110,28 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
     setMessage('');
 
     try {
+      if (uploadData.type === 'timetable' && uploadData.autoParseInteractive) {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('title', uploadData.title || selectedFile.name);
+        formData.append('department', uploadData.department);
+        formData.append('semester', uploadData.semester);
+        formData.append('section', uploadData.section || 'C');
+        formData.append('academicYear', uploadData.academicYear);
+        formData.append('savePdfDocument', 'true');
+        formData.append('autoPublish', 'true');
+
+        const res = await api.post('/attendance/timetable/parse-pdf', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        setMessage(res.data.message);
+        setSelectedFile(null);
+        setUploadData({ ...uploadData, title: '' });
+        loadAdminData();
+        return;
+      }
+
       const formData = new FormData();
       formData.append('file', selectedFile);
       formData.append('title', uploadData.title || selectedFile.name);
@@ -306,7 +336,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                       Semester
@@ -317,14 +347,37 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                     >
                       <option value="All Semesters">All Semesters</option>
-                      <option value="V">Semester V</option>
-                      <option value="III">Semester III</option>
-                      <option value="VII">Semester VII</option>
                       <option value="I">Semester I</option>
+                      <option value="II">Semester II</option>
+                      <option value="III">Semester III</option>
+                      <option value="IV">Semester IV</option>
+                      <option value="V">Semester V</option>
+                      <option value="VI">Semester VI</option>
+                      <option value="VII">Semester VII</option>
+                      <option value="VIII">Semester VIII</option>
                     </select>
                   </div>
 
-                  <div>
+                  {uploadData.type === 'timetable' && (
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        Section
+                      </label>
+                      <select
+                        value={uploadData.section}
+                        onChange={(e) => setUploadData({ ...uploadData, section: e.target.value })}
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      >
+                        <option value="A">Section A</option>
+                        <option value="B">Section B</option>
+                        <option value="C">Section C</option>
+                        <option value="D">Section D</option>
+                        <option value="ALL">All Sections</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className={uploadData.type === 'timetable' ? '' : 'sm:col-span-2'}>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                       Document Title
                     </label>
@@ -338,13 +391,35 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   </div>
                 </div>
 
+                {uploadData.type === 'timetable' && (
+                  <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-[11px] font-semibold text-indigo-800 dark:text-indigo-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={uploadData.autoParseInteractive}
+                        onChange={(e) => setUploadData({ ...uploadData, autoParseInteractive: e.target.checked })}
+                      />
+                      <Sparkles size={13} className="text-indigo-600 dark:text-indigo-400" />
+                      <span>Auto-extract periods with Gemini AI & update live website timetable</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowTimetableEditor(true)}
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-[11px] font-bold text-indigo-600 dark:text-indigo-300 hover:bg-indigo-50 flex items-center gap-1"
+                    >
+                      <Calendar size={12} />
+                      <span>Open Grid Preview / Editor</span>
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    Select Official PDF File
+                    {uploadData.type === 'timetable' ? 'Select Timetable PDF or Image' : 'Select Official PDF File'}
                   </label>
                   <input
                     type="file"
-                    accept=".pdf"
+                    accept={uploadData.type === 'timetable' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.pdf'}
                     onChange={(e) => setSelectedFile(e.target.files[0] || null)}
                     className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-purple-100 file:text-purple-700 dark:file:bg-purple-950 dark:file:text-purple-300 hover:file:bg-purple-200 cursor-pointer"
                   />
@@ -399,6 +474,16 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
           )}
         </div>
       </div>
+
+      <TimetableImporterModal
+        isOpen={showTimetableEditor}
+        onClose={() => setShowTimetableEditor(false)}
+        user={user}
+        onSaved={(tt) => {
+          setMessage(`✓ Published live timetable for ${tt.department} • Sem ${tt.semester} • Sec ${tt.section}!`);
+          loadAdminData();
+        }}
+      />
     </div>,
     document.body
   );

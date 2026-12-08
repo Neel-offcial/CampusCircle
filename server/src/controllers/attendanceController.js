@@ -1,5 +1,8 @@
+import fs from 'fs';
 import { db } from '../db/db.js';
 import { fetchAtriaPortalRecords } from '../services/atriaPortalService.js';
+import { parseTimetableWithGemini } from '../services/timetableParserService.js';
+import { isSuperAdmin } from '../middleware/auth.js';
 import { applyPortalDataToGpa } from './gpaController.js';
 
 // Subject alias dictionary to normalize codes between portal and curriculum
@@ -281,8 +284,294 @@ export async function syncAttendance(req, res) {
   }
 }
 
+const DEPT_ALIASES = {
+  cse: 'Computer Science and Engineering',
+  cs: 'Computer Science and Engineering',
+  'computer science': 'Computer Science and Engineering',
+  'computer science and engineering': 'Computer Science and Engineering',
+  ise: 'Information Science and Engineering',
+  is: 'Information Science and Engineering',
+  'information science and engineering': 'Information Science and Engineering',
+  aiml: 'Artificial Intelligence and Machine Learning',
+  'ai&ml': 'Artificial Intelligence and Machine Learning',
+  'artificial intelligence and machine learning': 'Artificial Intelligence and Machine Learning',
+  ece: 'Electronics and Communication Engineering',
+  ec: 'Electronics and Communication Engineering',
+  'electronics and communication engineering': 'Electronics and Communication Engineering',
+  eee: 'Electrical and Electronics Engineering',
+  'electrical and electronics engineering': 'Electrical and Electronics Engineering',
+  me: 'Mechanical Engineering',
+  mech: 'Mechanical Engineering',
+  'mechanical engineering': 'Mechanical Engineering',
+  ce: 'Civil Engineering',
+  civil: 'Civil Engineering',
+  'civil engineering': 'Civil Engineering'
+};
+
+const SEM_NUM_TO_ROMAN = {
+  '1': 'I', '2': 'II', '3': 'III', '4': 'IV',
+  '5': 'V', '6': 'VI', '7': 'VII', '8': 'VIII'
+};
+
+function normalizeDepartment(dept) {
+  const clean = String(dept || '').trim();
+  return DEPT_ALIASES[clean.toLowerCase()] || clean || 'Computer Science and Engineering';
+}
+
+function normalizeSemester(sem) {
+  const clean = String(sem || '').trim().toUpperCase();
+  return SEM_NUM_TO_ROMAN[clean] || clean || 'V';
+}
+
+function normalizeSection(sec) {
+  return String(sec || '').trim().toUpperCase() || 'C';
+}
+
+function resolveTargetClass(user, source = {}) {
+  return {
+    department: normalizeDepartment(source.department || user?.department),
+    semester: normalizeSemester(source.semester || user?.semester),
+    section: normalizeSection(source.section || user?.section)
+  };
+}
+
+function canManageClassTimetable(user, target) {
+  if (isSuperAdmin(user)) return true;
+  if (user?.role !== 'cr') return false;
+
+  const crDept = normalizeDepartment(user.crSection?.department || user.department);
+  const crSem = normalizeSemester(user.crSection?.semester || user.semester);
+  const crSec = normalizeSection(user.crSection?.section || user.section);
+
+  return (
+    crDept.toLowerCase() === target.department.toLowerCase() &&
+    crSem === target.semester &&
+    crSec === target.section
+  );
+}
+
 export async function getTimetable(req, res) {
-  res.json({ timetable: DEFAULT_TIMETABLE });
+  try {
+    const target = resolveTargetClass(req.user, req.query);
+    const saved = await db.find('timetables');
+
+    const match =
+      saved.find(
+        (t) =>
+          normalizeDepartment(t.department).toLowerCase() === target.department.toLowerCase() &&
+          normalizeSemester(t.semester) === target.semester &&
+          normalizeSection(t.section) === target.section
+      ) ||
+      saved.find(
+        (t) =>
+          normalizeDepartment(t.department).toLowerCase() === target.department.toLowerCase() &&
+          normalizeSemester(t.semester) === target.semester &&
+          normalizeSection(t.section) === 'ALL'
+      );
+
+    if (match) {
+      return res.json({ timetable: match, source: 'database' });
+    }
+
+    const isDefaultClass =
+      target.department.toLowerCase() === 'computer science and engineering' &&
+      target.semester === 'V' &&
+      target.section === 'C';
+
+    if (isDefaultClass) {
+      return res.json({
+        timetable: {
+          department: 'Computer Science and Engineering',
+          ...DEFAULT_TIMETABLE
+        },
+        source: 'default'
+      });
+    }
+
+    return res.json({
+      timetable: {
+        ...target,
+        academicYear: '2026-27',
+        days: [],
+        isPlaceholder: true
+      },
+      source: 'none'
+    });
+  } catch (err) {
+    console.error('[Timetable] Get error:', err);
+    res.status(500).json({ message: 'Failed to load class timetable.' });
+  }
+}
+
+export async function listTimetables(req, res) {
+  try {
+    const saved = await db.find('timetables');
+    saved.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
+    res.json({ timetables: saved });
+  } catch (err) {
+    console.error('[Timetable] List error:', err);
+    res.status(500).json({ message: 'Failed to list saved timetables.' });
+  }
+}
+
+async function upsertTimetableRecord(user, payload) {
+  const department = normalizeDepartment(payload.department);
+  const semester = normalizeSemester(payload.semester);
+  const section = normalizeSection(payload.section);
+  const days = Array.isArray(payload.days) ? payload.days : [];
+
+  const all = await db.find('timetables');
+  const existing = all.find(
+    (t) =>
+      normalizeDepartment(t.department).toLowerCase() === department.toLowerCase() &&
+      normalizeSemester(t.semester) === semester &&
+      normalizeSection(t.section) === section
+  );
+
+  const recordData = {
+    department,
+    semester,
+    section,
+    academicYear: payload.academicYear || '2026-27',
+    roomNo: payload.roomNo || existing?.roomNo || '',
+    classCoordinator: payload.classCoordinator || existing?.classCoordinator || '',
+    effectiveFrom: payload.effectiveFrom || existing?.effectiveFrom || '',
+    pdfUrl: payload.pdfUrl || existing?.pdfUrl || null,
+    days,
+    updatedBy: user.fullName || user.username,
+    updatedById: user._id,
+    updatedAt: new Date().toISOString()
+  };
+
+  if (existing) {
+    return db.updateById('timetables', existing._id, recordData);
+  }
+  return db.insertOne('timetables', recordData);
+}
+
+export async function parseTimetablePdf(req, res) {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'Please attach a timetable PDF or image file.' });
+    }
+
+    const target = resolveTargetClass(req.user, req.body);
+    if (!canManageClassTimetable(req.user, target)) {
+      return res.status(403).json({
+        message: 'CR accounts can only import timetables for their assigned department, semester, and section.'
+      });
+    }
+
+    const fileBuffer = req.file.buffer || (req.file.path ? fs.readFileSync(req.file.path) : null);
+    if (!fileBuffer) {
+      return res.status(400).json({ message: 'Could not read uploaded file contents.' });
+    }
+
+    const parsedTimetable = await parseTimetableWithGemini({
+      buffer: fileBuffer,
+      mimeType: req.file.mimetype || 'application/pdf',
+      department: target.department,
+      semester: target.semester,
+      section: target.section,
+      academicYear: req.body.academicYear || '2026-27'
+    });
+
+    const pdfUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
+    let pdfDocument = null;
+
+    if (req.body.savePdfDocument !== 'false') {
+      pdfDocument = await db.insertOne('academicDocuments', {
+        title: req.body.title?.trim() || `${target.department} Sem ${target.semester} Sec ${target.section} Timetable`,
+        type: 'timetable',
+        department: target.department,
+        semester: target.semester,
+        section: target.section,
+        academicYear: parsedTimetable.academicYear || '2026-27',
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        fileUrl: pdfUrl,
+        fileSize: req.file.size,
+        mimeType: req.file.mimetype,
+        uploadedBy: req.user.fullName || req.user.username,
+        uploadedAt: new Date().toISOString()
+      });
+    }
+
+    let publishedTimetable = null;
+    if (req.body.autoPublish === 'true') {
+      publishedTimetable = await upsertTimetableRecord(req.user, {
+        ...parsedTimetable,
+        department: target.department,
+        semester: target.semester,
+        section: target.section,
+        pdfUrl
+      });
+
+      if (req.io) {
+        req.io.emit('timetable:updated', {
+          department: target.department,
+          semester: target.semester,
+          section: target.section
+        });
+      }
+    }
+
+    res.json({
+      message: publishedTimetable
+        ? `✓ Timetable parsed with Gemini AI and published for ${target.department} • Sem ${target.semester} • Sec ${target.section}!`
+        : '✓ Timetable extracted from PDF! Review the periods below and click Publish to make it live.',
+      parsedTimetable: {
+        ...parsedTimetable,
+        department: target.department,
+        semester: target.semester,
+        section: target.section,
+        pdfUrl
+      },
+      publishedTimetable,
+      pdfDocument
+    });
+  } catch (err) {
+    console.error('[Timetable] Parse PDF error:', err);
+    res.status(500).json({ message: err.message || 'Failed to parse timetable PDF.' });
+  }
+}
+
+export async function saveTimetable(req, res) {
+  try {
+    const target = resolveTargetClass(req.user, req.body);
+    if (!canManageClassTimetable(req.user, target)) {
+      return res.status(403).json({
+        message: 'CR accounts can only edit timetables for their assigned department, semester, and section.'
+      });
+    }
+
+    if (!Array.isArray(req.body.days) || req.body.days.length === 0) {
+      return res.status(400).json({ message: 'At least one weekday schedule is required.' });
+    }
+
+    const saved = await upsertTimetableRecord(req.user, {
+      ...req.body,
+      department: target.department,
+      semester: target.semester,
+      section: target.section
+    });
+
+    if (req.io) {
+      req.io.emit('timetable:updated', {
+        department: target.department,
+        semester: target.semester,
+        section: target.section
+      });
+    }
+
+    res.json({
+      message: `✓ Interactive timetable saved for ${target.department} • Sem ${target.semester} • Sec ${target.section}!`,
+      timetable: saved
+    });
+  } catch (err) {
+    console.error('[Timetable] Save error:', err);
+    res.status(500).json({ message: 'Failed to save class timetable.' });
+  }
 }
 
 /**

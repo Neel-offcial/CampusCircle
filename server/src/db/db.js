@@ -29,7 +29,8 @@ export const COLLECTION_TABLES = {
   feedPosts: 'feed_posts',
   marketplaceListings: 'marketplace_listings',
   eventRsvps: 'event_rsvps',
-  marketplaceConversations: 'marketplace_conversations'
+  marketplaceConversations: 'marketplace_conversations',
+  timetables: 'timetables'
 };
 
 function createEmptySchema() {

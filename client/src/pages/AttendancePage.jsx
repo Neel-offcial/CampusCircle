@@ -10,11 +10,13 @@ import {
   Coffee,
   Utensils,
   FileText,
-  ExternalLink
+  ExternalLink,
+  Upload
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
+import TimetableImporterModal from '../components/TimetableImporterModal';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT = {
@@ -59,6 +61,12 @@ export default function AttendancePage() {
   const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
   const [syncMessage, setSyncMessage] = useState('');
   const [pinnedTimetable, setPinnedTimetable] = useState(null); // Official uploaded timetable doc
+  const [importerOpen, setImporterOpen] = useState(false);
+
+  const canEditTimetable =
+    user?.role === 'cr' ||
+    user?.role === 'admin' ||
+    ['neel_dev', 'neel', 'neel_cse22'].includes(user?.username);
 
   // Day-of-Week selector (defaults to current day of the week)
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -67,10 +75,12 @@ export default function AttendancePage() {
 
   const loadData = async () => {
     try {
+      const deptQuery = user?.department ? `&department=${encodeURIComponent(user.department)}` : '';
+      const semQuery = user?.semester ? `&semester=${encodeURIComponent(user.semester)}` : '';
       const [attRes, timeRes, docsRes] = await Promise.all([
         api.get('/attendance'),
         api.get('/attendance/timetable'),
-        api.get('/admin/academic-documents?type=timetable').catch(() => ({ data: { documents: [] } }))
+        api.get(`/admin/academic-documents?type=timetable${deptQuery}${semQuery}`).catch(() => ({ data: { documents: [] } }))
       ]);
       setAttendance(attRes.data);
       setTimetable(timeRes.data.timetable);
@@ -167,7 +177,7 @@ export default function AttendancePage() {
       {/* Pinned Official Timetable Doc (if admin uploaded one) */}
       {pinnedTimetable && (
         <a
-          href={resolveAssetUrl(`/uploads/${pinnedTimetable.filename}`)}
+          href={resolveAssetUrl(pinnedTimetable.fileUrl || `/uploads/${pinnedTimetable.filename}`)}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 text-xs hover:border-indigo-400 transition-colors group"
@@ -353,12 +363,26 @@ export default function AttendancePage() {
       {/* ============================================================== */}
       <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <Calendar size={15} className="text-indigo-600" />
-              Class Timetable ({selectedDay})
-            </h2>
-            <p className="text-[11px] text-slate-400">Select day of the week to view schedule</p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <Calendar size={15} className="text-indigo-600" />
+                Class Timetable ({selectedDay})
+              </h2>
+              <p className="text-[11px] text-slate-400">
+                {timetable?.department ? `${timetable.department} • Sem ${timetable.semester || user?.semester} • Sec ${timetable.section || user?.section}` : 'Select day of the week to view schedule'}
+              </p>
+            </div>
+            {canEditTimetable && (
+              <button
+                type="button"
+                onClick={() => setImporterOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-[11px] font-bold flex items-center gap-1 shrink-0 transition-colors"
+              >
+                <Upload size={12} />
+                <span>Update / Upload PDF</span>
+              </button>
+            )}
           </div>
 
           {/* Day of Week Selector Pills */}
@@ -400,7 +424,9 @@ export default function AttendancePage() {
 
           {!filteredClasses || filteredClasses.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-400">
-              No classes scheduled for {selectedDay}. Enjoy your day off!
+              {timetable?.isPlaceholder
+                ? `No interactive timetable published yet for ${timetable.department} • Sem ${timetable.semester} • Sec ${timetable.section}. Ask your CR or Admin to upload the timetable PDF.`
+                : `No classes scheduled for ${selectedDay}. Enjoy your day off!`}
             </div>
           ) : (
             filteredClasses.map((c, i) => {
@@ -580,6 +606,18 @@ export default function AttendancePage() {
         onSuccess={(data) => {
           loadData();
           setSyncMessage(data.message || 'Live Attendance successfully synced with Atria EDU Portal!');
+          setTimeout(() => setSyncMessage(''), 4500);
+        }}
+      />
+
+      {/* Gemini PDF Timetable Importer & Editor Modal (CR / Admin) */}
+      <TimetableImporterModal
+        isOpen={importerOpen}
+        onClose={() => setImporterOpen(false)}
+        user={user}
+        onSaved={() => {
+          loadData();
+          setSyncMessage('✓ Interactive class timetable updated!');
           setTimeout(() => setSyncMessage(''), 4500);
         }}
       />

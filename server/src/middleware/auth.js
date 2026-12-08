@@ -76,7 +76,7 @@ export async function requireGroupAdmin(req, res, next) {
 
 const ADMIN_USERNAMES = new Set(['neel_dev', 'neel', 'neel_cse22']);
 
-function isSuperAdmin(user) {
+export function isSuperAdmin(user) {
   if (!user) return false;
   const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const matchesAdminEmail = Boolean(adminEmail && user.email?.toLowerCase() === adminEmail);
