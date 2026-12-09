@@ -149,7 +149,7 @@ export default function ExploreGroupsPage() {
                       {organizedEvents.slice(0, 2).map((evt) => (
                         <Link
                           key={evt._id}
-                          to={`/?tab=events&event=${evt._id}`}
+                          to={`/my-tab?event=${evt._id}`}
                           className="block p-2 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/50 text-[11px] hover:border-purple-300"
                         >
                           <p className="font-bold text-slate-900 dark:text-white line-clamp-1">{evt.title}</p>

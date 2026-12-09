@@ -217,7 +217,7 @@ export async function getActiveAlertsForUser(userId) {
           time: evt.date,
           badge: 'Closing in 24h',
           priority: 'normal',
-          url: `/?tab=events&event=${evt._id}`
+          url: `/my-tab?event=${evt._id}`
         });
       }
     }

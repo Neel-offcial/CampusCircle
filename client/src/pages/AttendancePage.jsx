@@ -165,7 +165,7 @@ export default function AttendancePage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div data-tour="atria-sync" className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <span className="text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
             Last Updated:{' '}
             <strong className="text-slate-900 dark:text-white">

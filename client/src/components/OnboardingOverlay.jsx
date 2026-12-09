@@ -28,10 +28,10 @@ const TOUR_STEPS = [
   {
     id: 'clubs',
     target: '[data-tour="clubs-groups"]',
-    route: '/',
+    route: '/groups',
     title: 'Clubs & Groups',
     description:
-      'Access your joined clubs and study groups directly from the Home screen or the mobile bottom navigation bar, or explore new clubs.'
+      'Access your joined clubs and study groups directly from the bottom navigation bar or explore new campus clubs.'
   },
   {
     id: 'discussions',
@@ -44,15 +44,15 @@ const TOUR_STEPS = [
   {
     id: 'events',
     target: '[data-tour="events-section"]',
-    route: '/?tab=events',
-    title: 'Campus & Club Events',
+    route: '/my-tab',
+    title: 'Happening on Campus Events',
     description:
-      'Browse fests and workshops organized by campus clubs, view posters, RSVP, and apply directly via attached registration forms.'
+      'Browse fests and workshops organized by campus clubs, view posters, and register or apply via forms directly on the banner.'
   },
   {
     id: 'atria-sync',
     target: '[data-tour="atria-sync"]',
-    route: '/',
+    route: '/attendance',
     title: 'Atria Sync Portal & Last Updated',
     description:
       'Sync live attendance and IA marks straight from the Atria portal. The Last Updated badge shows when your real data last synced.'

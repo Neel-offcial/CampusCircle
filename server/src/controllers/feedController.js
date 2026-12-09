@@ -273,7 +273,7 @@ export async function rsvpEvent(req, res) {
           eventTitle: event.title,
           eventDate: event.date || null,
           organizerName,
-          url: `/?tab=events&event=${event._id}`,
+          url: `/my-tab?event=${event._id}`,
           read: false,
           createdAt: new Date().toISOString()
         });

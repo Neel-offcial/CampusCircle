@@ -240,9 +240,12 @@ export default function DashboardPage() {
 
   const activeEvent = events.length > 0 ? events[currentEventIdx % events.length] : null;
 
-  // RSVP Handler
-  const handleRsvp = async (eventId, status) => {
-    if (!requireAuthForAction('Sign in to RSVP and join campus events.')) return;
+  // RSVP / Event Registration Handler
+  const handleRsvp = async (eventId, status, applyUrl = null) => {
+    if (!requireAuthForAction('Sign in to register and join campus events.')) return;
+    if (applyUrl && /^https?:\/\//i.test(applyUrl)) {
+      window.open(applyUrl, '_blank', 'noopener,noreferrer');
+    }
     try {
       const res = await api.post(`/feed/events/${eventId}/rsvp`, { status });
       setEvents((prev) =>
@@ -299,6 +302,7 @@ export default function DashboardPage() {
       {/* ============================================================== */}
       {activeEvent && (
         <div
+          data-tour="events-section"
           onMouseEnter={() => setIsEventHovered(true)}
           onMouseLeave={() => setIsEventHovered(false)}
           className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3.5"
@@ -441,14 +445,19 @@ export default function DashboardPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleRsvp(evt._id, 'going')}
+                          onClick={() => handleRsvp(evt._id, 'going', evt.linkUrl)}
                           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shadow-xs ${
                             evt.userRsvp === 'going'
                               ? 'bg-emerald-600 text-white'
                               : 'bg-rose-600 hover:bg-rose-700 text-white'
                           }`}
+                          title={evt.linkUrl ? 'Register & open event form' : 'Register for event'}
                         >
-                          {evt.userRsvp === 'going' ? '✓ Going' : '+ Going'}
+                          {evt.userRsvp === 'going'
+                            ? '✓ Registered'
+                            : evt.linkUrl
+                            ? 'Register / Apply'
+                            : 'Register'}
                         </button>
                       </div>
                     </div>
@@ -754,18 +763,17 @@ export default function DashboardPage() {
                         : 'bg-rose-600 hover:bg-rose-700 text-white'
                     )}
                   >
-                    {selectedEventModal.userRsvp === 'going' ? '✓ Registered / Going' : 'RSVP Going'}
+                    {selectedEventModal.userRsvp === 'going' ? '✓ Registered' : 'Register'}
                   </button>
-                  {selectedEventModal.linkUrl && (
-                    <a
-                      href={selectedEventModal.linkUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                  {selectedEventModal.linkUrl && /^https?:\/\//i.test(selectedEventModal.linkUrl) && (
+                    <button
+                      type="button"
+                      onClick={() => handleRsvp(selectedEventModal._id, 'going', selectedEventModal.linkUrl)}
                       className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1 shadow-xs"
                     >
-                      <span>Register Link</span>
+                      <span>Apply Form</span>
                       <ArrowRight size={13} />
-                    </a>
+                    </button>
                   )}
                 </div>
               </div>
