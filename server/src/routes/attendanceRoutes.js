@@ -9,7 +9,7 @@ import {
   saveTimetable,
   crawlerSyncAtriaPortal
 } from '../controllers/attendanceController.js';
-import { authenticate, requireCR } from '../middleware/auth.js';
+import { authenticate, requireAdmin } from '../middleware/auth.js';
 import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
@@ -21,8 +21,8 @@ router.post('/sync', syncAttendance);
 router.post('/portal-login-sync', crawlerSyncAtriaPortal);
 router.get('/timetable', getTimetable);
 router.get('/timetables', listTimetables);
-router.post('/timetable/parse-pdf', requireCR, upload.single('file'), parseTimetablePdf);
-router.post('/timetable/parse-document/:docId', requireCR, parseExistingTimetableDoc);
-router.put('/timetable', requireCR, saveTimetable);
+router.post('/timetable/parse-pdf', requireAdmin, upload.single('file'), parseTimetablePdf);
+router.post('/timetable/parse-document/:docId', requireAdmin, parseExistingTimetableDoc);
+router.put('/timetable', requireAdmin, saveTimetable);
 
 export default router;

@@ -478,6 +478,48 @@ export async function updateProfile(req, res) {
   }
 }
 
+export async function updateOnboarding(req, res) {
+  try {
+    const user = await db.findById('users', req.user._id);
+    if (!user) return res.status(404).json({ message: 'User not found.' });
+
+    const current = user.onboarding || {};
+    const {
+      welcomeSeen,
+      tourCompleted,
+      tourSkipped,
+      dismissedHintId,
+      dismissedHints
+    } = req.body || {};
+
+    const nextHints = {
+      ...(current.dismissedHints || {}),
+      ...(dismissedHints && typeof dismissedHints === 'object' ? dismissedHints : {}),
+      ...(dismissedHintId ? { [String(dismissedHintId)]: true } : {})
+    };
+
+    const nextOnboarding = {
+      ...current,
+      ...(welcomeSeen !== undefined ? { welcomeSeen: Boolean(welcomeSeen) } : {}),
+      ...(tourCompleted !== undefined ? { tourCompleted: Boolean(tourCompleted) } : {}),
+      ...(tourSkipped !== undefined ? { tourSkipped: Boolean(tourSkipped) } : {}),
+      dismissedHints: nextHints,
+      updatedAt: new Date().toISOString()
+    };
+
+    const updated = await db.updateById('users', req.user._id, { onboarding: nextOnboarding });
+    const { passwordHash: _, ...safeUser } = updated;
+
+    res.json({
+      onboarding: nextOnboarding,
+      user: safeUser
+    });
+  } catch (err) {
+    console.error('[Auth] Update onboarding error:', err);
+    res.status(500).json({ message: 'Failed to update onboarding state.' });
+  }
+}
+
 const GUEST_PREVIEW_DURATION_MS = 15 * 1000;
 
 /**

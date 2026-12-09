@@ -196,48 +196,43 @@ export async function rejectCRApplication(req, res) {
 export async function uploadAcademicDocument(req, res) {
   try {
     if (!req.file) {
-      return res.status(400).json({ message: 'Please attach an official circular PDF document.' });
+      return res.status(400).json({ message: 'Please attach a timetable PDF file.' });
     }
 
     const { title, type, department, semester, academicYear } = req.body;
+    if (type && type !== 'timetable') {
+      return res.status(403).json({
+        message: 'Only timetable PDF uploads by administrators are enabled. Announcements and circulars PDF uploads are disabled.'
+      });
+    }
 
     const doc = await db.insertOne('academicDocuments', {
       title: title?.trim() || req.file.originalname,
-      type: type || 'calendar', // 'calendar' | 'timetable'
+      type: 'timetable',
       department: department || 'All Departments',
       semester: semester || 'All Semesters',
       academicYear: academicYear || '2026-27',
       filename: req.file.filename,
       originalName: req.file.originalname,
-      fileUrl: req.file.storageUrl || `/uploads/${req.file.filename}`,
+      fileUrl: null,
       fileSize: req.file.size,
       mimeType: req.file.mimetype,
       uploadedBy: req.user.fullName || req.user.username,
       uploadedAt: new Date().toISOString()
     });
 
-    if (req.io) {
-      req.io.emit('academic:document-published', {
-        title: doc.title,
-        type: doc.type,
-        department: doc.department,
-        semester: doc.semester,
-        fileUrl: doc.fileUrl
-      });
-    }
-
     res.status(201).json({
-      message: 'Official academic document uploaded and published successfully!',
+      message: 'Timetable PDF stored for admin extraction (not published as a circular or announcement).',
       document: doc
     });
   } catch (err) {
     console.error('[AdminController] uploadAcademicDocument error:', err);
-    res.status(500).json({ message: 'Failed to upload academic document.' });
+    res.status(500).json({ message: 'Failed to upload timetable document.' });
   }
 }
 
 /**
- * Retrieve Academic Circulars & Master Timetables
+ * Retrieve Academic Timetable Registry (PDF download links stripped)
  */
 export async function getAcademicDocuments(req, res) {
   try {
@@ -254,9 +249,13 @@ export async function getAcademicDocuments(req, res) {
       docs = docs.filter(d => d.semester === 'All Semesters' || d.semester === semester);
     }
 
-    // Sort newest first
+    // Sort newest first & strip downloadable PDF links
     docs.sort((a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt));
-    res.json({ documents: docs });
+    const sanitized = docs.map(({ fileUrl: _hiddenPdfUrl, ...rest }) => ({
+      ...rest,
+      fileUrl: null
+    }));
+    res.json({ documents: sanitized });
   } catch (err) {
     console.error('[AdminController] getAcademicDocuments error:', err);
     res.status(500).json({ message: 'Failed to retrieve academic documents.' });

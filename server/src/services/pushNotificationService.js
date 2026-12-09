@@ -119,9 +119,24 @@ export async function getActiveAlertsForUser(userId) {
   const now = new Date();
   const alerts = [];
 
+  const [
+    schedules,
+    userMemberships,
+    assignments,
+    completions,
+    events,
+    userRsvps
+  ] = await Promise.all([
+    db.find('examSchedules'),
+    db.find('memberships', { userId }),
+    db.find('assignments'),
+    db.find('personalCompletions', { userId }),
+    db.find('events'),
+    db.find('eventRsvps', { userId, status: 'going' })
+  ]);
+
   // 1. IA Approaching in 1 week (<= 7 days)
-  const schedules = (await db.find('examSchedules')) || [];
-  for (const sched of schedules) {
+  for (const sched of schedules || []) {
     const allExams = [
       ...(sched.theoryIa || []).map(e => ({ ...e, isLab: false })),
       ...(sched.labIa || []).map(e => ({ ...e, isLab: true }))
@@ -133,7 +148,6 @@ export async function getActiveAlertsForUser(userId) {
       const diffMs = examDate - now;
       const diffDays = diffMs / (1000 * 60 * 60 * 24);
 
-      // Exam is in the future and within 7 days
       if (diffDays >= 0 && diffDays <= 7) {
         const daysLabel = diffDays < 1 ? 'Approaching Tomorrow' : `In ${Math.ceil(diffDays)} Days`;
         alerts.push({
@@ -151,16 +165,11 @@ export async function getActiveAlertsForUser(userId) {
   }
 
   // 2. Assignment Due in 24 Hours
-  const userMemberships = (await db.find('memberships', { userId })) || [];
-  const groupIds = new Set(userMemberships.map(m => m.groupId));
-  const assignments = (await db.find('assignments')) || [];
-  const completions = (await db.find('personalCompletions', { userId })) || [];
-  const completedAssignmentIds = new Set(completions.map(c => c.assignmentId));
+  const groupIds = new Set((userMemberships || []).map(m => m.groupId));
+  const completedAssignmentIds = new Set((completions || []).map(c => c.assignmentId));
 
-  for (const assign of assignments) {
-    // Only for groups the user is a member of (or general assignments)
+  for (const assign of assignments || []) {
     if (assign.groupId && !groupIds.has(assign.groupId)) continue;
-    // Skip if user already marked it completed
     if (completedAssignmentIds.has(assign._id)) continue;
     if (!assign.deadline) continue;
 
@@ -168,7 +177,6 @@ export async function getActiveAlertsForUser(userId) {
     const diffMs = deadline - now;
     const diffHours = diffMs / (1000 * 60 * 60);
 
-    // Deadline is within 24 hours (and not past)
     if (diffHours >= 0 && diffHours <= 24) {
       const hoursLabel = diffHours < 1 ? 'Due in < 1 hr' : `Due in ${Math.ceil(diffHours)} hrs`;
       alerts.push({
@@ -185,12 +193,9 @@ export async function getActiveAlertsForUser(userId) {
   }
 
   // 3. Event Registration Closing in 24 Hours
-  const events = (await db.find('events')) || [];
-  const userRsvps = (await db.find('eventRsvps', { userId, status: 'going' })) || [];
-  const goingEventIds = new Set(userRsvps.map(r => r.eventId));
+  const goingEventIds = new Set((userRsvps || []).map(r => r.eventId));
 
-  for (const evt of events) {
-    // Skip if user is already going
+  for (const evt of events || []) {
     if (goingEventIds.has(evt._id)) continue;
 
     let eventDate = null;
@@ -212,7 +217,7 @@ export async function getActiveAlertsForUser(userId) {
           time: evt.date,
           badge: 'Closing in 24h',
           priority: 'normal',
-          url: '/'
+          url: `/?tab=events&event=${evt._id}`
         });
       }
     }

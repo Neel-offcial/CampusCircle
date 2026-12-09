@@ -31,6 +31,7 @@ export const COLLECTION_TABLES = {
   eventRsvps: 'event_rsvps',
   marketplaceConversations: 'marketplace_conversations',
   timetables: 'timetables',
+  notifications: 'notifications',
   confessionReports: 'confession_reports',
   confessionSuspensions: 'confession_suspensions',
   confessionAuditLogs: 'confession_audit_logs'
@@ -254,6 +255,32 @@ class AsyncPostgresDatabase {
 
   async ensureTable(tableName) {
     if (!this.pool || this.ensuredTables.has(tableName)) return;
+    let extraIndexes = '';
+    if (tableName === 'users') {
+      extraIndexes = `
+        CREATE INDEX IF NOT EXISTS "idx_users_username" ON "users" ((data->>'username'));
+        CREATE INDEX IF NOT EXISTS "idx_users_email" ON "users" ((data->>'email'));
+      `;
+    } else if (tableName === 'memberships') {
+      extraIndexes = `
+        CREATE INDEX IF NOT EXISTS "idx_memberships_userid" ON "memberships" ((data->>'userId'));
+        CREATE INDEX IF NOT EXISTS "idx_memberships_groupid" ON "memberships" ((data->>'groupId'));
+      `;
+    } else if (tableName === 'assignments') {
+      extraIndexes = `
+        CREATE INDEX IF NOT EXISTS "idx_assignments_groupid" ON "assignments" ((data->>'groupId'));
+      `;
+    } else if (tableName === 'notifications') {
+      extraIndexes = `
+        CREATE INDEX IF NOT EXISTS "idx_notifications_userid" ON "notifications" ((data->>'userId'));
+      `;
+    } else if (tableName === 'event_rsvps') {
+      extraIndexes = `
+        CREATE INDEX IF NOT EXISTS "idx_event_rsvps_userid" ON "event_rsvps" ((data->>'userId'));
+        CREATE INDEX IF NOT EXISTS "idx_event_rsvps_eventid" ON "event_rsvps" ((data->>'eventId'));
+      `;
+    }
+
     await this.pool.query(`
       CREATE TABLE IF NOT EXISTS "${tableName}" (
         id TEXT PRIMARY KEY,
@@ -263,6 +290,7 @@ class AsyncPostgresDatabase {
       );
       CREATE INDEX IF NOT EXISTS "idx_${tableName}_data_gin" ON "${tableName}" USING GIN (data);
       CREATE INDEX IF NOT EXISTS "idx_${tableName}_created" ON "${tableName}" (created_at DESC);
+      ${extraIndexes}
     `);
     this.ensuredTables.add(tableName);
   }

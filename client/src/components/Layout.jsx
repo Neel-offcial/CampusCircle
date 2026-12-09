@@ -5,7 +5,7 @@ import {
   TrendingUp,
   Clock,
   Flame,
-  FileCheck,
+  Users,
   Menu,
   X
 } from 'lucide-react';
@@ -85,8 +85,9 @@ export default function Layout() {
         <NavLink
           to="/"
           end
+          data-tour="home-feed"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
             }`
           }
@@ -96,8 +97,9 @@ export default function Layout() {
         </NavLink>
         <NavLink
           to="/my-tab"
+          data-tour="academic-resources"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
             }`
           }
@@ -108,7 +110,7 @@ export default function Layout() {
         <NavLink
           to="/gpa-predictor"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
             }`
           }
@@ -119,7 +121,7 @@ export default function Layout() {
         <NavLink
           to="/attendance"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
             }`
           }
@@ -128,15 +130,16 @@ export default function Layout() {
           <span>Attendance</span>
         </NavLink>
         <NavLink
-          to="/assignments"
+          to="/groups"
+          data-tour="clubs-groups"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-[10px] font-bold transition-colors ${
+            `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
             }`
           }
         >
-          <FileCheck size={18} />
-          <span>Assignments</span>
+          <Users size={18} />
+          <span>Clubs & Groups</span>
         </NavLink>
       </nav>
 

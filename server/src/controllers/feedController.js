@@ -15,6 +15,13 @@ export function getRandomPersona() {
   return `${name} #${num}`;
 }
 
+async function loadUsersMap(userIds = []) {
+  const uniqueIds = [...new Set(userIds.filter(Boolean).map(String))];
+  if (uniqueIds.length === 0) return new Map();
+  const users = await db.find('users', { _id: { $in: uniqueIds } });
+  return new Map(users.map((u) => [u._id, u]));
+}
+
 // -------------------------------------------------------------
 // CAMPUS PULSES (Stories / Blinks)
 // -------------------------------------------------------------
@@ -23,22 +30,19 @@ export async function getPulses(req, res) {
     let pulses = await db.find('pulses');
     pulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
-    const enriched = await Promise.all(
-      pulses.map(async (p) => {
-        if (p.creatorId) {
-          const author = await db.findById('users', p.creatorId);
-          if (author) {
-            return {
-              ...p,
-              creatorUsername: author.username,
-              creatorAlias: author.username,
-              creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
-            };
-          }
-        }
-        return p;
-      })
-    );
+    const usersMap = await loadUsersMap(pulses.map((p) => p.creatorId));
+    const enriched = pulses.map((p) => {
+      const author = p.creatorId ? usersMap.get(p.creatorId) : null;
+      if (author) {
+        return {
+          ...p,
+          creatorUsername: author.username,
+          creatorAlias: author.username,
+          creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
+        };
+      }
+      return p;
+    });
 
     res.json({ pulses: enriched });
   } catch (err) {
@@ -101,35 +105,60 @@ export async function reactPulse(req, res) {
 
 export async function createEvent(req, res) {
   try {
-    const { title, category, date, time, location, description, linkUrl, groupId } = req.body;
+    const { title, category, date, time, location, venue, description, linkUrl, groupId, imageUrl } = req.body;
     if (!title || !title.trim()) {
       return res.status(400).json({ message: 'Event title is required.' });
     }
 
-    let groupName = 'Campus Club';
-    if (groupId) {
-      const group = await db.findById('groups', groupId);
-      if (group) {
-        groupName = group.name;
-        const membership = await db.findOne('memberships', { groupId, userId: req.user._id });
-        if (!membership || membership.role !== 'admin') {
-          return res.status(403).json({ message: 'Only club/group admins can publish events.' });
-        }
+    const creatorDisplayName = req.user.fullName || req.user.username || 'Student Organizer';
+    let resolvedGroupId = null;
+    let resolvedGroupName = null;
+    let organizerType = 'individual';
+    let organizerName = creatorDisplayName;
+
+    if (groupId && String(groupId).trim()) {
+      const group = await db.findById('groups', String(groupId).trim());
+      if (!group) {
+        return res.status(404).json({ message: 'Selected club/group was not found.' });
       }
+      const membership = await db.findOne('memberships', { groupId: group._id, userId: req.user._id });
+      const isGlobalAdmin = req.user.role === 'admin' || ['neel_dev', 'neel', 'neel_cse22'].includes(req.user.username);
+      if ((!membership || membership.role !== 'admin') && !isGlobalAdmin) {
+        return res.status(403).json({ message: 'Only club/group admins can publish events under a club.' });
+      }
+      resolvedGroupId = group._id;
+      resolvedGroupName = group.name;
+      organizerType = 'club';
+      organizerName = group.name;
     }
+
+    let resolvedImageUrl = null;
+    if (req.file) {
+      resolvedImageUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
+    } else if (imageUrl && String(imageUrl).trim()) {
+      resolvedImageUrl = String(imageUrl).trim();
+    }
+
+    const cleanLocation = String(venue || location || 'Campus').trim();
+    const cleanLink = linkUrl ? String(linkUrl).trim() : null;
 
     const event = await db.insertOne('events', {
       title: title.trim(),
-      category: category || 'Campus Event',
-      date: date || 'Upcoming',
-      time: time || '',
-      location: location || 'Campus',
+      category: category || (resolvedGroupId ? 'Club Event' : 'Campus Event'),
+      date: date ? String(date).trim() : 'Upcoming',
+      time: time ? String(time).trim() : '',
+      location: cleanLocation,
+      venue: cleanLocation,
       description: description ? description.trim() : '',
-      linkUrl: linkUrl ? linkUrl.trim() : null,
-      groupId: groupId || null,
-      groupName,
+      linkUrl: cleanLink,
+      imageUrl: resolvedImageUrl,
+      groupId: resolvedGroupId,
+      groupName: resolvedGroupName,
+      organizerType,
+      organizerName,
+      organizer: organizerName,
       creatorId: req.user._id,
-      creatorName: req.user.fullName || req.user.username,
+      creatorName: creatorDisplayName,
       goingCount: 1,
       interestedCount: 0,
       createdAt: new Date().toISOString()
@@ -147,14 +176,32 @@ export async function createEvent(req, res) {
 // -------------------------------------------------------------
 export async function getEvents(req, res) {
   try {
-    const events = await db.find('events');
-    const rsvps = req.user?._id ? (await db.find('eventRsvps', { userId: req.user._id })) || [] : [];
-    const rsvpMap = new Map(rsvps.map(r => [r.eventId, r.status]));
+    const [events, rsvps] = await Promise.all([
+      db.find('events'),
+      req.user?._id ? db.find('eventRsvps', { userId: req.user._id }) : Promise.resolve([])
+    ]);
 
-    const enriched = events.map(evt => ({
-      ...evt,
-      userRsvp: rsvpMap.get(evt._id) || null // 'going', 'interested', or null
-    }));
+    const groupIds = [...new Set(events.map((e) => e.groupId).filter(Boolean))];
+    const groups = groupIds.length > 0 ? await db.find('groups', { _id: { $in: groupIds } }) : [];
+    const groupMap = new Map(groups.map((g) => [g._id, g]));
+    const rsvpMap = new Map((rsvps || []).map((r) => [r.eventId, r.status]));
+
+    events.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const enriched = events.map((evt) => {
+      const club = evt.groupId ? groupMap.get(evt.groupId) : null;
+      const hasValidClub = Boolean(club);
+      const organizerName = hasValidClub
+        ? club.name
+        : evt.creatorName || (evt.groupName && evt.groupName !== 'Campus Club' ? evt.groupName : null) || evt.organizer || 'Campus Student';
+      return {
+        ...evt,
+        groupName: hasValidClub ? club.name : null,
+        organizerType: hasValidClub ? 'club' : 'individual',
+        organizerName,
+        userRsvp: rsvpMap.get(evt._id) || null
+      };
+    });
 
     res.json({ events: enriched });
   } catch (err) {
@@ -167,6 +214,10 @@ export async function rsvpEvent(req, res) {
   try {
     const { eventId } = req.params;
     const { status } = req.body; // 'going', 'interested', or 'cancel'
+
+    if (!['going', 'interested', 'cancel'].includes(status)) {
+      return res.status(400).json({ message: 'Invalid RSVP status.' });
+    }
 
     const event = await db.findById('events', eventId);
     if (!event) return res.status(404).json({ message: 'Event not found.' });
@@ -181,24 +232,62 @@ export async function rsvpEvent(req, res) {
       if (existing.status === 'interested') interestedCount = Math.max(0, interestedCount - 1);
 
       if (status === 'cancel' || existing.status === status) {
-        // Toggle off
         await db.deleteById('eventRsvps', existing._id);
         const updated = await db.updateById('events', eventId, { goingCount, interestedCount });
         return res.json({ eventId, userRsvp: null, goingCount: updated.goingCount, interestedCount: updated.interestedCount });
       } else {
-        // Switch status
         if (status === 'going') goingCount += 1;
         if (status === 'interested') interestedCount += 1;
         await db.updateById('eventRsvps', existing._id, { status });
       }
     } else {
+      if (status === 'cancel') {
+        return res.json({ eventId, userRsvp: null, goingCount, interestedCount });
+      }
       if (status === 'going') goingCount += 1;
       if (status === 'interested') interestedCount += 1;
-      await db.insertOne('eventRsvps', { eventId, userId: req.user._id, status });
+      await db.insertOne('eventRsvps', { eventId, userId: req.user._id, status, createdAt: new Date().toISOString() });
     }
 
     const updated = await db.updateById('events', eventId, { goingCount, interestedCount });
-    res.json({ eventId, userRsvp: status, goingCount: updated.goingCount, interestedCount: updated.interestedCount });
+
+    // Create one persistent in-app notification upon backend-confirmed registration ('going')
+    let notificationCreated = false;
+    if (status === 'going' && existing?.status !== 'going') {
+      const existingNotif = await db.findOne('notifications', {
+        userId: req.user._id,
+        type: 'event_registration',
+        eventId
+      });
+
+      if (!existingNotif) {
+        const club = event.groupId ? await db.findById('groups', event.groupId) : null;
+        const organizerName = club?.name || event.creatorName || event.organizer || 'Campus Organizer';
+        const dateSuffix = event.date ? ` on ${event.date}` : '';
+        await db.insertOne('notifications', {
+          userId: req.user._id,
+          type: 'event_registration',
+          title: `Registered: ${event.title}`,
+          body: `Your registration for "${event.title}"${dateSuffix} is confirmed (Organizer: ${organizerName}).`,
+          eventId: event._id,
+          eventTitle: event.title,
+          eventDate: event.date || null,
+          organizerName,
+          url: `/?tab=events&event=${event._id}`,
+          read: false,
+          createdAt: new Date().toISOString()
+        });
+        notificationCreated = true;
+      }
+    }
+
+    res.json({
+      eventId,
+      userRsvp: status,
+      goingCount: updated.goingCount,
+      interestedCount: updated.interestedCount,
+      notificationCreated
+    });
   } catch (err) {
     console.error('[Feed] RSVP error:', err);
     res.status(500).json({ message: 'Failed to update RSVP.' });
@@ -218,48 +307,55 @@ export async function getFeedPosts(req, res) {
       posts = posts.filter(p => p.category?.toLowerCase() === category.toLowerCase());
     }
 
-    // Sort by recent or trending
     if (req.query.sort === 'top') {
       posts.sort((a, b) => (b.score || 0) - (a.score || 0));
     } else {
       posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     }
 
-    const enriched = await Promise.all(
-      posts.map(async (p) => {
-        const author = p.creatorId ? await db.findById('users', p.creatorId) : null;
-        const resolvedComments = await Promise.all(
-          (p.comments || []).map(async (c) => {
-            if (c.authorId) {
-              const commentUser = await db.findById('users', c.authorId);
-              if (commentUser) {
-                return { ...c, authorAlias: commentUser.username };
-              }
-            }
-            return c;
-          })
-        );
-        const { voters, poll, ...safePost } = p;
-        const safePoll = poll
-          ? {
-              ...poll,
-              ...(req.isGuest ? { voters: undefined } : {})
-            }
-          : null;
+    const limit = Math.min(Number(req.query.limit) || 30, 100);
+    posts = posts.slice(0, limit);
 
-        return {
-          ...safePost,
-          ...(req.isGuest ? {} : { voters }),
-          poll: safePoll,
-          creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
-          creatorAlias: author?.username || p.creatorAlias,
-          creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
-          comments: resolvedComments,
-          userVote: req.user?._id ? p.voters?.[userId] || 0 : 0,
-          userVotedOption: req.user?._id ? p.poll?.voters?.[userId] || null : null
-        };
-      })
-    );
+    const allUserIds = [];
+    for (const p of posts) {
+      if (p.creatorId) allUserIds.push(p.creatorId);
+      for (const c of p.comments || []) {
+        if (c.authorId) allUserIds.push(c.authorId);
+      }
+    }
+    const usersMap = await loadUsersMap(allUserIds);
+
+    const enriched = posts.map((p) => {
+      const author = p.creatorId ? usersMap.get(p.creatorId) : null;
+      const resolvedComments = (p.comments || []).map((c) => {
+        if (c.authorId) {
+          const commentUser = usersMap.get(c.authorId);
+          if (commentUser) {
+            return { ...c, authorAlias: commentUser.username };
+          }
+        }
+        return c;
+      });
+      const { voters, poll, ...safePost } = p;
+      const safePoll = poll
+        ? {
+            ...poll,
+            ...(req.isGuest ? { voters: undefined } : {})
+          }
+        : null;
+
+      return {
+        ...safePost,
+        ...(req.isGuest ? {} : { voters }),
+        poll: safePoll,
+        creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
+        creatorAlias: author?.username || p.creatorAlias,
+        creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
+        comments: resolvedComments,
+        userVote: req.user?._id ? p.voters?.[userId] || 0 : 0,
+        userVotedOption: req.user?._id ? p.poll?.voters?.[userId] || null : null
+      };
+    });
 
     res.json({ posts: enriched });
   } catch (err) {

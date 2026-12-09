@@ -26,8 +26,6 @@ export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedEventId = searchParams.get('event');
   const [showAdminModal, setShowAdminModal] = useState(false);
-  const [myGroups, setMyGroups] = useState([]);
-  const [loadingGroups, setLoadingGroups] = useState(true);
 
   // Happening on Campus State + Horizontal Swipe State
   const [events, setEvents] = useState([]);
@@ -165,16 +163,9 @@ export default function DashboardPage() {
       .catch(() => {});
 
     if (isAuthenticated) {
-      api.get('/groups/my-groups')
-        .then((res) => setMyGroups(res.data.groups || []))
-        .catch(() => {})
-        .finally(() => setLoadingGroups(false));
-
       api.get('/exams/schedule')
         .then((res) => setExamSchedule(res.data.schedule || null))
         .catch(() => {});
-    } else {
-      setLoadingGroups(false);
     }
   }, [isAuthenticated]);
 
@@ -273,6 +264,9 @@ export default function DashboardPage() {
           goingCount: res.data.goingCount,
           interestedCount: res.data.interestedCount
         }));
+      }
+      if (res.data?.notificationCreated) {
+        window.dispatchEvent(new CustomEvent('campuscircle:notifications-refresh'));
       }
     } catch (err) {
       console.error(err);
@@ -375,13 +369,15 @@ export default function DashboardPage() {
                   className="w-full shrink-0 rounded-2xl overflow-hidden border border-slate-200/80 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-700 transition-colors group"
                 >
                   {/* Banner Thumbnail */}
-                  <div className="relative h-32 sm:h-44 w-full overflow-hidden bg-slate-900">
-                    <img
-                      src={resolveAssetUrl(evt.imageUrl)}
-                      alt={evt.title}
-                      draggable={false}
-                      className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
-                    />
+                  <div className="relative h-32 sm:h-44 w-full overflow-hidden bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900">
+                    {evt.imageUrl && (
+                      <img
+                        src={resolveAssetUrl(evt.imageUrl)}
+                        alt={evt.title}
+                        draggable={false}
+                        className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                      />
+                    )}
                     <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-black/30 to-black/20" />
 
                     <div className="absolute top-3 left-3 flex items-center gap-1.5">
@@ -414,10 +410,10 @@ export default function DashboardPage() {
                       {evt.description}
                     </p>
 
-                    <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between">
+                    <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 font-medium truncate max-w-[50%]">
                         <MapPin size={13} className="text-rose-500 shrink-0" />
-                        <span className="truncate">{evt.venue}</span>
+                        <span className="truncate">{evt.venue || evt.location || 'Campus'} • {evt.organizerName || evt.groupName || evt.creatorName || 'Campus'}</span>
                       </div>
 
                       <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
@@ -569,58 +565,6 @@ export default function DashboardPage() {
           })}
         </div>
       </div>
-
-      {/* ============================================================== */}
-      {/* 3. MY GROUPS SECTION                                           */}
-      {/* ============================================================== */}
-      <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Users size={17} className="text-indigo-600 dark:text-indigo-400" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">My Academic Groups & Clubs</h2>
-          </div>
-          <Link
-            to="/groups"
-            className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5"
-          >
-            <span>All Groups</span>
-            <ArrowRight size={13} />
-          </Link>
-        </div>
-
-        {loadingGroups ? (
-          <div className="py-6 text-center text-xs text-slate-400">Loading your groups...</div>
-        ) : myGroups.length === 0 ? (
-          <div className="py-6 text-center text-xs text-slate-400">
-            You haven't joined any groups yet. <Link to="/explore" className="text-indigo-600 font-bold hover:underline">Explore campus groups</Link>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-            {myGroups.map((grp) => (
-              <Link
-                key={grp._id}
-                to={`/groups/${grp._id}`}
-                className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/60 hover:border-indigo-300 dark:hover:border-indigo-600 transition-all group flex items-start gap-3"
-              >
-                <div className={`w-10 h-10 rounded-xl bg-gradient-to-tr ${grp.iconBg || 'from-indigo-600 to-purple-600'} text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-xs group-hover:scale-105 transition-transform`}>
-                  {grp.name?.charAt(0) || 'G'}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 border border-slate-200 dark:border-slate-600 inline-block mb-1">
-                    {grp.category}
-                  </span>
-                  <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                    {grp.name}
-                  </h3>
-                  <p className="text-[10px] text-slate-400 mt-0.5">
-                    {grp.memberCount || 1} members
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
         </>
       )}
 
@@ -729,12 +673,14 @@ export default function DashboardPage() {
             onClick={(e) => e.stopPropagation()}
           >
             {/* Banner with Close Button */}
-            <div className="relative h-44 sm:h-52 w-full bg-slate-900 shrink-0">
-              <img
-                src={resolveAssetUrl(selectedEventModal.imageUrl)}
-                alt={selectedEventModal.title}
-                className="w-full h-full object-cover"
-              />
+            <div className="relative h-44 sm:h-52 w-full bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 shrink-0">
+              {selectedEventModal.imageUrl && (
+                <img
+                  src={resolveAssetUrl(selectedEventModal.imageUrl)}
+                  alt={selectedEventModal.title}
+                  className="w-full h-full object-cover"
+                />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-black/40 to-transparent" />
               <button
                 type="button"
@@ -776,9 +722,11 @@ export default function DashboardPage() {
                   </span>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60">
-                  <span className="text-[10px] text-slate-400 block font-semibold">Organized By</span>
+                  <span className="text-[10px] text-slate-400 block font-semibold">
+                    {selectedEventModal.organizerType === 'club' ? 'Organized by Club' : 'Organized By'}
+                  </span>
                   <span className="font-bold text-slate-800 dark:text-slate-200 text-xs mt-0.5 block truncate">
-                    {selectedEventModal.groupName || selectedEventModal.organizer || 'Student Council'}
+                    {selectedEventModal.organizerName || selectedEventModal.groupName || selectedEventModal.creatorName || selectedEventModal.organizer || 'Campus Student'}
                   </span>
                 </div>
               </div>

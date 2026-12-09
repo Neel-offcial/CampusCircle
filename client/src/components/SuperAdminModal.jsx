@@ -318,7 +318,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
             }`}
           >
             <Upload size={14} />
-            <span>Academic PDFs</span>
+            <span>Timetable PDF</span>
           </button>
         </div>
 
@@ -663,11 +663,11 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
               )}
             </div>
           ) : (
-            /* TAB 3: MASTER ACADEMIC PDF UPLOADER */
+            /* TAB 3: ADMIN-ONLY TIMETABLE PDF EXTRACTOR (NEVER CIRCULAR OR ANNOUNCEMENT) */
             <div className="space-y-4">
               <form onSubmit={handleFileUpload} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
                 <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                  Publish New Circular (PDF)
+                  Upload Class Timetable (Admin Only — Never Published as Circular)
                 </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -693,16 +693,12 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
                       Document Type
                     </label>
-                    <select
-                      value={uploadData.type}
-                      onChange={(e) => setUploadData({ ...uploadData, type: e.target.value })}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-semibold"
-                    >
-                      <option value="timetable">Class Timetable (PDF/Image)</option>
-                      <option value="calendar">Academic Calendar (PDF)</option>
-                      <option value="ia_schedule">IA / CIE Schedule (PDF)</option>
-                      <option value="lab_schedule">Lab Schedule (PDF)</option>
-                    </select>
+                    <input
+                      type="text"
+                      readOnly
+                      value="Class Timetable (PDF/Image)"
+                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-300"
+                    />
                   </div>
                 </div>
 
@@ -801,7 +797,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Upload size={14} />
-                  <span>{uploading ? 'Publishing Circular...' : 'Publish Official Circular'}</span>
+                  <span>{uploading ? 'Extracting Timetable...' : 'Upload & Extract Timetable'}</span>
                 </button>
               </form>
 
@@ -809,10 +805,10 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
               <div className="space-y-2 pt-2">
                 <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
                   <FolderOpen size={14} className="text-purple-600" />
-                  <span>Published Academic Documents ({documents.length})</span>
+                  <span>Timetable Imports ({documents.filter((d) => d.type === 'timetable').length})</span>
                 </h4>
 
-                {documents.map((doc) => (
+                {documents.filter((d) => d.type === 'timetable').map((doc) => (
                   <div
                     key={doc._id}
                     className="p-3 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 shadow-xs flex items-center justify-between"
@@ -824,44 +820,33 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       <div>
                         <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-1">{doc.title}</p>
                         <p className="text-[10px] text-slate-400">
-                          {doc.department} • {doc.semester} • {doc.type.toUpperCase()}
+                          {doc.department} • {doc.semester} • TIMETABLE
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {doc.type === 'timetable' && (
-                        <button
-                          type="button"
-                          disabled={syncingDocId === doc._id}
-                          onClick={async () => {
-                            setSyncingDocId(doc._id);
-                            setMessage('');
-                            try {
-                              const res = await api.post(`/attendance/timetable/parse-document/${doc._id}`, {
-                                allClasses: true
-                              });
-                              setMessage(res.data.message);
-                            } catch (err) {
-                              setMessage(err.response?.data?.message || 'Failed to extract timetable cards from PDF.');
-                            } finally {
-                              setSyncingDocId(null);
-                            }
-                          }}
-                          className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white flex items-center gap-1"
-                        >
-                          <Sparkles size={11} />
-                          <span>{syncingDocId === doc._id ? 'Extracting All...' : 'Extract All Classes'}</span>
-                        </button>
-                      )}
-                      <a
-                        href={resolveAssetUrl(doc.fileUrl)}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 flex items-center gap-1"
+                      <button
+                        type="button"
+                        disabled={syncingDocId === doc._id}
+                        onClick={async () => {
+                          setSyncingDocId(doc._id);
+                          setMessage('');
+                          try {
+                            const res = await api.post(`/attendance/timetable/parse-document/${doc._id}`, {
+                              allClasses: true
+                            });
+                            setMessage(res.data.message);
+                          } catch (err) {
+                            setMessage(err.response?.data?.message || 'Failed to extract timetable cards from PDF.');
+                          } finally {
+                            setSyncingDocId(null);
+                          }
+                        }}
+                        className="px-2.5 py-1 text-[11px] font-bold rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white flex items-center gap-1"
                       >
-                        <Download size={12} />
-                        <span>Download</span>
-                      </a>
+                        <Sparkles size={11} />
+                        <span>{syncingDocId === doc._id ? 'Extracting All...' : 'Extract All Classes'}</span>
+                      </button>
                     </div>
                   </div>
                 ))}

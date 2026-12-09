@@ -6,7 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 import EduVerificationModal from '../components/EduVerificationModal';
 
 export default function SettingsPage() {
-  const { user, isVerified, updateProfile } = useAuth();
+  const { user, isVerified, updateProfile, replayTour } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
   const [formData, setFormData] = useState({
@@ -354,6 +354,25 @@ export default function SettingsPage() {
         >
           {isDark ? <Sun size={15} /> : <Moon size={15} />}
           <span>Toggle {isDark ? 'Light' : 'Dark'}</span>
+        </button>
+      </div>
+
+      {/* Onboarding Tour Replay */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Guided Walkthrough
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Replay the interactive feature tour across CampusCircle anytime
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={replayTour}
+          className="px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 text-xs font-bold shrink-0"
+        >
+          Replay Tour
         </button>
       </div>
 

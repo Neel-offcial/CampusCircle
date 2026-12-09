@@ -1,25 +1,27 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 
 import Layout from './components/Layout';
 import MandatoryAuthModal from './components/MandatoryAuthModal';
 import InstallAppBanner from './components/InstallAppBanner';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import DashboardPage from './pages/DashboardPage';
-import GroupsPage from './pages/GroupsPage';
-import ExploreGroupsPage from './pages/ExploreGroupsPage';
-import GroupDetailPage from './pages/GroupDetailPage';
-import AssignmentsPage from './pages/AssignmentsPage';
-import GpaPredictorPage from './pages/GpaPredictorPage';
-import AttendancePage from './pages/AttendancePage';
-import AcademicCalendarPage from './pages/AcademicCalendarPage';
-import ConfessionsPage from './pages/ConfessionsPage';
-import CampusPulsePage from './pages/CampusPulsePage';
-import MarketplacePage from './pages/MarketplacePage';
-import SettingsPage from './pages/SettingsPage';
+import OnboardingOverlay from './components/OnboardingOverlay';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const GroupsPage = lazy(() => import('./pages/GroupsPage'));
+const ExploreGroupsPage = lazy(() => import('./pages/ExploreGroupsPage'));
+const GroupDetailPage = lazy(() => import('./pages/GroupDetailPage'));
+const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'));
+const GpaPredictorPage = lazy(() => import('./pages/GpaPredictorPage'));
+const AttendancePage = lazy(() => import('./pages/AttendancePage'));
+const AcademicCalendarPage = lazy(() => import('./pages/AcademicCalendarPage'));
+const ConfessionsPage = lazy(() => import('./pages/ConfessionsPage'));
+const CampusPulsePage = lazy(() => import('./pages/CampusPulsePage'));
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 function LoadingScreen() {
   return (
@@ -72,49 +74,51 @@ export default function App() {
 
   return (
     <>
-      <Routes>
-        <Route
-          path="/login"
-          element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <LoginPage />}
-        />
-        <Route
-          path="/register"
-          element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <RegisterPage />}
-        />
-        <Route
-          path="/forgot-password"
-          element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <ForgotPasswordPage />}
-        />
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route
+            path="/login"
+            element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <LoginPage />}
+          />
+          <Route
+            path="/register"
+            element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <RegisterPage />}
+          />
+          <Route
+            path="/forgot-password"
+            element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <ForgotPasswordPage />}
+          />
 
-        <Route
-          path="/"
-          element={
-            <GuestPreviewRoute>
-              <Layout />
-            </GuestPreviewRoute>
-          }
-        >
-          {/* Publicly previewable during 15s guest window (writes enforced on server) */}
-          <Route index element={<CampusPulsePage />} />
-          <Route path="feed" element={<CampusPulsePage />} />
-          <Route path="my-tab" element={<DashboardPage />} />
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="marketplace" element={<MarketplacePage />} />
+          <Route
+            path="/"
+            element={
+              <GuestPreviewRoute>
+                <Layout />
+              </GuestPreviewRoute>
+            }
+          >
+            {/* Publicly previewable during 15s guest window (writes enforced on server) */}
+            <Route index element={<CampusPulsePage />} />
+            <Route path="feed" element={<CampusPulsePage />} />
+            <Route path="my-tab" element={<DashboardPage />} />
+            <Route path="dashboard" element={<DashboardPage />} />
+            <Route path="marketplace" element={<MarketplacePage />} />
 
-          {/* Strictly authenticated routes */}
-          <Route path="groups" element={<ProtectedRoute><GroupsPage /></ProtectedRoute>} />
-          <Route path="groups/:groupId" element={<ProtectedRoute><GroupDetailPage /></ProtectedRoute>} />
-          <Route path="explore" element={<ProtectedRoute><ExploreGroupsPage /></ProtectedRoute>} />
-          <Route path="assignments" element={<ProtectedRoute><AssignmentsPage /></ProtectedRoute>} />
-          <Route path="gpa-predictor" element={<ProtectedRoute><GpaPredictorPage /></ProtectedRoute>} />
-          <Route path="attendance" element={<ProtectedRoute><AttendancePage /></ProtectedRoute>} />
-          <Route path="academic-calendar" element={<ProtectedRoute><AcademicCalendarPage /></ProtectedRoute>} />
-          <Route path="confessions" element={<ProtectedRoute><ConfessionsPage /></ProtectedRoute>} />
-          <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
-        </Route>
+            {/* Strictly authenticated routes */}
+            <Route path="groups" element={<ProtectedRoute><GroupsPage /></ProtectedRoute>} />
+            <Route path="groups/:groupId" element={<ProtectedRoute><GroupDetailPage /></ProtectedRoute>} />
+            <Route path="explore" element={<ProtectedRoute><ExploreGroupsPage /></ProtectedRoute>} />
+            <Route path="assignments" element={<ProtectedRoute><AssignmentsPage /></ProtectedRoute>} />
+            <Route path="gpa-predictor" element={<ProtectedRoute><GpaPredictorPage /></ProtectedRoute>} />
+            <Route path="attendance" element={<ProtectedRoute><AttendancePage /></ProtectedRoute>} />
+            <Route path="academic-calendar" element={<ProtectedRoute><AcademicCalendarPage /></ProtectedRoute>} />
+            <Route path="confessions" element={<ProtectedRoute><ConfessionsPage /></ProtectedRoute>} />
+            <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
+          </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
 
       <MandatoryAuthModal
         isOpen={showAuthModal}
@@ -122,6 +126,8 @@ export default function App() {
         reason={authGateReason}
         onClose={closeAuthGate}
       />
+
+      <OnboardingOverlay />
 
       <InstallAppBanner suppressed={showAuthModal} />
     </>

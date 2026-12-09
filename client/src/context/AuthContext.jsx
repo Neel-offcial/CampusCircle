@@ -11,7 +11,8 @@ export function AuthProvider({ children }) {
     return saved ? JSON.parse(saved) : null;
   });
   const [token, setToken] = useState(() => localStorage.getItem('campuscircle_token'));
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !(localStorage.getItem('campuscircle_token') && localStorage.getItem('campuscircle_user')));
+  const [tourRunOpen, setTourRunOpen] = useState(false);
 
   // Server-backed 15-second guest preview state
   const [guestExpiresAt, setGuestExpiresAt] = useState(null);
@@ -195,6 +196,19 @@ export function AuthProvider({ children }) {
     return res.data;
   };
 
+  const updateOnboarding = async (payload) => {
+    const res = await api.put('/auth/onboarding', payload);
+    if (res.data?.user) {
+      setUser(res.data.user);
+      localStorage.setItem('campuscircle_user', JSON.stringify(res.data.user));
+    }
+    return res.data;
+  };
+
+  const replayTour = () => {
+    setTourRunOpen(true);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -220,6 +234,10 @@ export function AuthProvider({ children }) {
         completeRegister,
         logout,
         updateProfile,
+        updateOnboarding,
+        tourRunOpen,
+        setTourRunOpen,
+        replayTour,
         sendEduOtp,
         verifyEduOtp
       }}

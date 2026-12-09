@@ -13,10 +13,11 @@ import {
   ExternalLink,
   Upload
 } from 'lucide-react';
-import api, { resolveAssetUrl } from '../services/api';
+import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 import TimetableImporterModal from '../components/TimetableImporterModal';
+import FeatureHint from '../components/FeatureHint';
 import { getCurrentWeekHolidays } from '../data/academicCalendar';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -61,14 +62,13 @@ export default function AttendancePage() {
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
   const [syncMessage, setSyncMessage] = useState('');
-  const [pinnedTimetable, setPinnedTimetable] = useState(null); // Official uploaded timetable doc
   const [importerOpen, setImporterOpen] = useState(false);
 
   const isAdminUser =
     user?.role === 'admin' ||
     ['neel_dev', 'neel', 'neel_cse22'].includes(user?.username);
 
-  const canEditTimetable = user?.role === 'cr' || isAdminUser;
+  const canEditTimetable = isAdminUser;
 
   const [viewDept, setViewDept] = useState(user?.department || 'Computer Science and Engineering');
   const [viewSem, setViewSem] = useState(user?.semester || 'V');
@@ -86,22 +86,16 @@ export default function AttendancePage() {
       const targetSem = targetClass?.semester ?? viewSem ?? user?.semester ?? '';
       const targetSec = targetClass?.section ?? viewSec ?? user?.section ?? '';
 
-      const deptQuery = targetDept ? `&department=${encodeURIComponent(targetDept)}` : '';
-      const semQuery = targetSem ? `&semester=${encodeURIComponent(targetSem)}` : '';
       const ttParams = isAdminUser && targetDept
         ? `?department=${encodeURIComponent(targetDept)}&semester=${encodeURIComponent(targetSem)}&section=${encodeURIComponent(targetSec)}`
         : '';
 
-      const [attRes, timeRes, docsRes] = await Promise.all([
+      const [attRes, timeRes] = await Promise.all([
         api.get('/attendance'),
-        api.get(`/attendance/timetable${ttParams}`),
-        api.get(`/admin/academic-documents?type=timetable${deptQuery}${semQuery}`).catch(() => ({ data: { documents: [] } }))
+        api.get(`/attendance/timetable${ttParams}`)
       ]);
       setAttendance(attRes.data);
       setTimetable(timeRes.data.timetable);
-      // Pin the most recent uploaded timetable doc
-      const docs = docsRes.data.documents || [];
-      if (docs.length > 0) setPinnedTimetable(docs[0]);
     } catch (err) {
       console.error(err);
     } finally {
@@ -171,7 +165,15 @@ export default function AttendancePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <span className="text-[11px] font-medium px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200/80 dark:border-slate-700">
+            Last Updated:{' '}
+            <strong className="text-slate-900 dark:text-white">
+              {attendance?.lastSyncedAt
+                ? new Date(attendance.lastSyncedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                : 'Not synced yet'}
+            </strong>
+          </span>
           <button
             onClick={() => setSyncModalOpen(true)}
             className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors flex items-center gap-1.5 shadow-sm"
@@ -182,37 +184,17 @@ export default function AttendancePage() {
         </div>
       </div>
 
+      <FeatureHint
+        hintId="attendance_sync"
+        title="Atria Portal Sync & Live Timetable"
+        description="Sync directly with Atria Digital Campus to update real attendance ledgers and Last Updated timestamp, and view weekly timetable holidays automatically."
+      />
+
       {syncMessage && (
         <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2 animate-in fade-in">
           <CheckCircle2 size={15} />
           <span>{syncMessage}</span>
         </div>
-      )}
-
-      {/* Pinned Official Timetable Doc (if admin uploaded one) */}
-      {pinnedTimetable && (
-        <a
-          href={resolveAssetUrl(pinnedTimetable.fileUrl || `/uploads/${pinnedTimetable.filename}`)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between p-3 px-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200/80 dark:border-indigo-900/60 text-xs hover:border-indigo-400 transition-colors group"
-        >
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0">
-              <FileText size={15} />
-            </div>
-            <div>
-              <p className="font-black text-slate-900 dark:text-white text-xs">{pinnedTimetable.title}</p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">
-                Official Timetable • {pinnedTimetable.department} • Sem {pinnedTimetable.semester} • {pinnedTimetable.academicYear}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400 font-bold group-hover:gap-2 transition-all">
-            <span className="hidden sm:inline">View PDF</span>
-            <ExternalLink size={13} />
-          </div>
-        </a>
       )}
 
       {/* COMBINED OVERALL ATTENDANCE & CLASSES CONDUCTED HEADER */}

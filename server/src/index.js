@@ -130,6 +130,14 @@ if (!fs.existsSync(CONFIG.DATA_DIR)) {
   fs.mkdirSync(CONFIG.DATA_DIR, { recursive: true });
 }
 
+// Block direct public viewing or downloading of PDF files while keeping images & non-PDFs accessible
+app.use('/uploads', (req, res, next) => {
+  if (req.path.toLowerCase().endsWith('.pdf')) {
+    return res.status(403).json({ message: 'PDF viewing and downloading has been disabled.' });
+  }
+  return next();
+});
+
 // Static upload previews (fallback to Neon Object Storage when file is not on local disk)
 app.use('/uploads', express.static(CONFIG.UPLOAD_DIR));
 app.get('/uploads/:filename', (req, res, next) => {

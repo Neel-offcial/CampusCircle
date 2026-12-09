@@ -212,19 +212,24 @@ export async function getAttendance(req, res) {
       ? Number(((totalPresent / totalConducted) * 100).toFixed(1))
       : 100;
 
+    const actualLastSyncedAt = record
+      ? attendance.extractedAt || record.updatedAt || record.createdAt || null
+      : null;
+
     res.json({
       overall: {
         percentage: overallPercentage,
         totalConducted,
         totalPresent,
         belowTargetCount,
-        extractedAt: attendance.extractedAt || new Date().toISOString()
+        extractedAt: actualLastSyncedAt
       },
       theory: theorySubjects,
       laboratory: labSubjects,
       electives: electiveSubjects,
       subjects: allActive,
-      isLiveSynced: Boolean(record)
+      isLiveSynced: Boolean(record),
+      lastSyncedAt: actualLastSyncedAt
     });
   } catch (err) {
     console.error('[Attendance] Get error:', err);
@@ -375,7 +380,8 @@ export async function getTimetable(req, res) {
       );
 
     if (match) {
-      return res.json({ timetable: match, source: 'database' });
+      const { pdfUrl: _hiddenPdfUrl, ...safeTimetable } = match;
+      return res.json({ timetable: safeTimetable, source: 'database' });
     }
 
     const isDefaultClass =
@@ -412,7 +418,8 @@ export async function listTimetables(req, res) {
   try {
     const saved = await db.find('timetables');
     saved.sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
-    res.json({ timetables: saved });
+    const sanitized = saved.map(({ pdfUrl: _hiddenPdfUrl, ...rest }) => rest);
+    res.json({ timetables: sanitized });
   } catch (err) {
     console.error('[Timetable] List error:', err);
     res.status(500).json({ message: 'Failed to list saved timetables.' });
@@ -456,6 +463,12 @@ async function upsertTimetableRecord(user, payload) {
 
 export async function parseTimetablePdf(req, res) {
   try {
+    if (!isSuperAdmin(req.user)) {
+      return res.status(403).json({
+        message: 'Only administrators are permitted to upload timetable PDFs.'
+      });
+    }
+
     if (!req.file) {
       return res.status(400).json({ message: 'Please attach a timetable PDF or image file.' });
     }
@@ -471,46 +484,17 @@ export async function parseTimetablePdf(req, res) {
       normalizeSection(req.body.section) === 'ALL' ||
       req.body.semester === 'All Semesters';
 
-    const pdfUrl = req.file.storageUrl || `/uploads/${req.file.filename}`;
-
+    // Timetable PDF uploads are parsed strictly as schedule data (not circulars/announcements)
     if (isAllClasses) {
-      if (!isSuperAdmin(req.user)) {
-        return res.status(403).json({
-          message: 'Only Super Administrators can batch-import timetables across multiple classes.'
-        });
-      }
-
       const extractedList = await parseAllTimetablesWithGemini({
         buffer: fileBuffer,
         mimeType: req.file.mimetype || 'application/pdf',
         academicYear: req.body.academicYear || '2026-27'
       });
 
-      let pdfDocument = null;
-      if (req.body.savePdfDocument !== 'false') {
-        pdfDocument = await db.insertOne('academicDocuments', {
-          title: req.body.title?.trim() || req.file.originalname || 'Master Multi-Class Timetable',
-          type: 'timetable',
-          department: req.body.department || 'All Departments',
-          semester: req.body.semester || 'All Semesters',
-          section: 'ALL',
-          academicYear: req.body.academicYear || '2026-27',
-          filename: req.file.filename,
-          originalName: req.file.originalname,
-          fileUrl: pdfUrl,
-          fileSize: req.file.size,
-          mimeType: req.file.mimetype,
-          uploadedBy: req.user.fullName || req.user.username,
-          uploadedAt: new Date().toISOString()
-        });
-      }
-
       const publishedTimetables = [];
       for (const item of extractedList) {
-        const saved = await upsertTimetableRecord(req.user, {
-          ...item,
-          pdfUrl
-        });
+        const saved = await upsertTimetableRecord(req.user, item);
         publishedTimetables.push(saved);
         if (req.io) {
           req.io.emit('timetable:updated', {
@@ -529,17 +513,11 @@ export async function parseTimetablePdf(req, res) {
         message: `✓ Extracted and updated ${publishedTimetables.length} class timetables from PDF: ${summary}`,
         count: publishedTimetables.length,
         timetables: publishedTimetables,
-        parsedTimetable: publishedTimetables[0] || null,
-        pdfDocument
+        parsedTimetable: publishedTimetables[0] || null
       });
     }
 
     const target = resolveTargetClass(req.user, req.body);
-    if (!canManageClassTimetable(req.user, target)) {
-      return res.status(403).json({
-        message: 'CR accounts can only import timetables for their assigned department, semester, and section.'
-      });
-    }
 
     const parsedTimetable = await parseTimetableWithGemini({
       buffer: fileBuffer,
@@ -550,34 +528,13 @@ export async function parseTimetablePdf(req, res) {
       academicYear: req.body.academicYear || '2026-27'
     });
 
-    let pdfDocument = null;
-
-    if (req.body.savePdfDocument !== 'false') {
-      pdfDocument = await db.insertOne('academicDocuments', {
-        title: req.body.title?.trim() || `${target.department} Sem ${target.semester} Sec ${target.section} Timetable`,
-        type: 'timetable',
-        department: target.department,
-        semester: target.semester,
-        section: target.section,
-        academicYear: parsedTimetable.academicYear || '2026-27',
-        filename: req.file.filename,
-        originalName: req.file.originalname,
-        fileUrl: pdfUrl,
-        fileSize: req.file.size,
-        mimeType: req.file.mimetype,
-        uploadedBy: req.user.fullName || req.user.username,
-        uploadedAt: new Date().toISOString()
-      });
-    }
-
     let publishedTimetable = null;
     if (req.body.autoPublish === 'true') {
       publishedTimetable = await upsertTimetableRecord(req.user, {
         ...parsedTimetable,
         department: target.department,
         semester: target.semester,
-        section: target.section,
-        pdfUrl
+        section: target.section
       });
 
       if (req.io) {
@@ -597,11 +554,9 @@ export async function parseTimetablePdf(req, res) {
         ...parsedTimetable,
         department: target.department,
         semester: target.semester,
-        section: target.section,
-        pdfUrl
+        section: target.section
       },
-      publishedTimetable,
-      pdfDocument
+      publishedTimetable
     });
   } catch (err) {
     console.error('[Timetable] Parse PDF error:', err);

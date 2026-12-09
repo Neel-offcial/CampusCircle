@@ -7,14 +7,32 @@ export async function getGroups(req, res) {
     const search = req.query.search;
     const category = req.query.category;
 
-    // Get user's memberships
-    const userMemberships = await db.find('memberships', { userId: req.user._id });
-    const joinedGroupIds = new Set(userMemberships.map(m => m.groupId));
+    // Fetch memberships, groups, and assignment counts in parallel (eliminates N+1 queries)
+    const [allMemberships, allGroups, allAssignments] = await Promise.all([
+      db.find('memberships'),
+      db.find('groups'),
+      db.find('assignments')
+    ]);
 
-    let groups = await db.find('groups');
+    const myMembershipByGroup = new Map();
+    const memberCounts = new Map();
+    for (const m of allMemberships) {
+      memberCounts.set(m.groupId, (memberCounts.get(m.groupId) || 0) + 1);
+      if (m.userId === req.user._id) {
+        myMembershipByGroup.set(m.groupId, m);
+      }
+    }
 
+    const assignmentCounts = new Map();
+    for (const a of allAssignments) {
+      if (a.groupId) {
+        assignmentCounts.set(a.groupId, (assignmentCounts.get(a.groupId) || 0) + 1);
+      }
+    }
+
+    let groups = allGroups;
     if (myOnly) {
-      groups = groups.filter(g => joinedGroupIds.has(g._id));
+      groups = groups.filter(g => myMembershipByGroup.has(g._id));
     }
 
     if (category && category !== 'All') {
@@ -29,25 +47,18 @@ export async function getGroups(req, res) {
       );
     }
 
-    // Attach membership status and member counts
-    const enriched = await Promise.all(
-      groups.map(async (g) => {
-        const membership = userMemberships.find(m => m.groupId === g._id);
-        const [memberCount, assignmentCount] = await Promise.all([
-          db.countDocuments('memberships', { groupId: g._id }),
-          db.countDocuments('assignments', { groupId: g._id })
-        ]);
-        const { accessCode, ...safeGroup } = g;
-        return {
-          ...safeGroup,
-          ...(membership?.role === 'admin' && accessCode ? { accessCode } : {}),
-          isMember: Boolean(membership),
-          myRole: membership ? membership.role : null,
-          memberCount,
-          assignmentCount
-        };
-      })
-    );
+    const enriched = groups.map((g) => {
+      const membership = myMembershipByGroup.get(g._id);
+      const { accessCode, ...safeGroup } = g;
+      return {
+        ...safeGroup,
+        ...(membership?.role === 'admin' && accessCode ? { accessCode } : {}),
+        isMember: Boolean(membership),
+        myRole: membership ? membership.role : null,
+        memberCount: memberCounts.get(g._id) || 0,
+        assignmentCount: assignmentCounts.get(g._id) || 0
+      };
+    });
 
     res.json({ groups: enriched });
   } catch (err) {

@@ -7,6 +7,10 @@ const router = express.Router();
 router.use(authenticate);
 
 router.get('/', getGroups);
+router.get('/my-groups', (req, res, next) => {
+  req.query.my = 'true';
+  return getGroups(req, res, next);
+});
 router.post('/', createGroup);
 router.get('/:groupId', getGroupById);
 router.post('/:groupId/join', joinGroup);

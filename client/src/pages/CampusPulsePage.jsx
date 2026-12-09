@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams, useOutletContext } from 'react-router-dom';
 import {
   Heart,
   MessageCircle,
@@ -23,20 +23,60 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Edit3,
-  Trash2
+  Trash2,
+  Calendar,
+  Users,
+  RefreshCw,
+  ArrowRight,
+  CheckCircle2
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
+import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
+import FeatureHint from '../components/FeatureHint';
 
 export default function CampusPulsePage() {
   const { user, isVerified, isAuthenticated, requireAuthForAction } = useAuth();
-  const [searchParams] = useSearchParams();
+  const outletCtx = useOutletContext() || {};
+  const [searchParams, setSearchParams] = useSearchParams();
   const focusedPostId = searchParams.get('post');
+  const focusedEventId = searchParams.get('event');
+  const initialTabParam = searchParams.get('tab');
+
+  // Home Section Tabs: 'feed' | 'events' | 'clubs'
+  const [homeTab, setHomeTab] = useState(
+    initialTabParam === 'events' || focusedEventId
+      ? 'events'
+      : initialTabParam === 'clubs'
+      ? 'clubs'
+      : 'feed'
+  );
 
   // State
   const [pulses, setPulses] = useState([]);
   const [posts, setPosts] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [clubs, setClubs] = useState([]);
+  const [myGroups, setMyGroups] = useState([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState(null);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncBannerMsg, setSyncBannerMsg] = useState('');
+  const [selectedEventDetail, setSelectedEventDetail] = useState(null);
+  const [createEventOpen, setCreateEventOpen] = useState(false);
+  const [evtForm, setEvtForm] = useState({
+    title: '',
+    category: 'Campus Event',
+    date: '',
+    location: '',
+    linkUrl: '',
+    groupId: '',
+    description: ''
+  });
+  const [evtPosterFile, setEvtPosterFile] = useState(null);
+  const [evtPosterPreview, setEvtPosterPreview] = useState(null);
+  const [submittingEvt, setSubmittingEvt] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [savedPostIds, setSavedPostIds] = useState(new Set());
   const [sharePostModal, setSharePostModal] = useState(null);
@@ -82,16 +122,47 @@ export default function CampusPulsePage() {
   const [submittingPulse, setSubmittingPulse] = useState(false);
 
   const postImageInputRef = useRef(null);
+  const lastLoadedProfileKeyRef = useRef('');
 
-  // Load Feed Data
+  const switchHomeTab = (tabId) => {
+    setHomeTab(tabId);
+    const next = new URLSearchParams(searchParams);
+    if (tabId === 'feed') next.delete('tab');
+    else next.set('tab', tabId);
+    setSearchParams(next, { replace: true });
+  };
+
+  // Load Feed Data + Events + Clubs + Sync Timestamp cleanly without duplicate fetches
   const loadPulseData = async () => {
     try {
-      const [pulsesRes, postsRes] = await Promise.all([
+      const requests = [
         api.get('/feed/pulses'),
-        api.get(`/feed/posts?category=${selectedCategory}&sort=${sortBy}`)
-      ]);
-      setPulses(pulsesRes.data.pulses || []);
-      setPosts(postsRes.data.posts || []);
+        api.get(`/feed/posts?category=${selectedCategory}&sort=${sortBy}`),
+        api.get('/feed/events')
+      ];
+      if (isAuthenticated) {
+        requests.push(api.get('/groups').catch(() => ({ data: { groups: [] } })));
+        requests.push(api.get('/attendance').catch(() => ({ data: { lastSyncedAt: null } })));
+      }
+      const results = await Promise.all(requests);
+      setPulses(results[0].data.pulses || []);
+      setPosts(results[1].data.posts || []);
+      setEvents(results[2].data.events || []);
+
+      if (isAuthenticated && results[3]) {
+        const allGrps = results[3].data.groups || [];
+        setClubs(allGrps);
+        setMyGroups(allGrps.filter((g) => g.isMember));
+      } else {
+        setClubs([]);
+        setMyGroups([]);
+      }
+
+      if (isAuthenticated && results[4]) {
+        setLastSyncedAt(results[4].data.lastSyncedAt || null);
+      } else {
+        setLastSyncedAt(null);
+      }
     } catch (err) {
       console.error('[CampusPulse] Load error:', err);
     } finally {
@@ -100,8 +171,99 @@ export default function CampusPulsePage() {
   };
 
   useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    const evtParam = searchParams.get('event');
+    if (evtParam || tabParam === 'events') setHomeTab('events');
+    else if (tabParam === 'clubs') setHomeTab('clubs');
+  }, [searchParams]);
+
+  useEffect(() => {
+    lastLoadedProfileKeyRef.current = `${user?.username || ''}|${user?.avatarUrl || ''}`;
     loadPulseData();
   }, [selectedCategory, sortBy, isAuthenticated]);
+
+  useEffect(() => {
+    const nextKey = `${user?.username || ''}|${user?.avatarUrl || ''}`;
+    if (user?.username && lastLoadedProfileKeyRef.current && lastLoadedProfileKeyRef.current !== nextKey) {
+      lastLoadedProfileKeyRef.current = nextKey;
+      loadPulseData();
+    }
+  }, [user?.username, user?.avatarUrl]);
+
+  useEffect(() => {
+    if (!focusedEventId || events.length === 0) return;
+    const match = events.find((e) => e._id === focusedEventId);
+    if (match) {
+      setHomeTab('events');
+      setSelectedEventDetail(match);
+    }
+  }, [focusedEventId, events]);
+
+  const handleEventRsvp = async (eventId, status, optionalApplyUrl = null) => {
+    if (!requireAuthForAction('Sign in to register and participate in campus events.')) return;
+    if (optionalApplyUrl && /^https?:\/\//i.test(optionalApplyUrl)) {
+      window.open(optionalApplyUrl, '_blank', 'noopener,noreferrer');
+    }
+    try {
+      const res = await api.post(`/feed/events/${eventId}/rsvp`, { status });
+      setEvents((prev) =>
+        prev.map((evt) =>
+          evt._id === eventId
+            ? {
+                ...evt,
+                userRsvp: res.data.userRsvp,
+                goingCount: res.data.goingCount,
+                interestedCount: res.data.interestedCount
+              }
+            : evt
+        )
+      );
+      if (selectedEventDetail?._id === eventId) {
+        setSelectedEventDetail((prev) => ({
+          ...prev,
+          userRsvp: res.data.userRsvp,
+          goingCount: res.data.goingCount,
+          interestedCount: res.data.interestedCount
+        }));
+      }
+      if (res.data?.notificationCreated) {
+        window.dispatchEvent(new CustomEvent('campuscircle:notifications-refresh'));
+      }
+    } catch (err) {
+      console.error('[Events] RSVP error:', err);
+    }
+  };
+
+  const handleCreateHomeEvent = async (e) => {
+    e.preventDefault();
+    if (!evtForm.title.trim()) return;
+    setSubmittingEvt(true);
+    try {
+      const fd = new FormData();
+      fd.append('title', evtForm.title.trim());
+      fd.append('category', evtForm.groupId ? 'Club Event' : evtForm.category);
+      fd.append('date', evtForm.date.trim() || 'Upcoming');
+      fd.append('location', evtForm.location.trim() || 'Campus');
+      fd.append('description', evtForm.description.trim());
+      if (evtForm.linkUrl.trim()) fd.append('linkUrl', evtForm.linkUrl.trim());
+      if (evtForm.groupId) fd.append('groupId', evtForm.groupId);
+      if (evtPosterFile) fd.append('image', evtPosterFile);
+
+      const res = await api.post('/feed/events', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+      setEvents((prev) => [res.data.event, ...prev]);
+      setCreateEventOpen(false);
+      setEvtForm({ title: '', category: 'Campus Event', date: '', location: '', linkUrl: '', groupId: '', description: '' });
+      setEvtPosterFile(null);
+      setEvtPosterPreview(null);
+      setHomeTab('events');
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to publish event.');
+    } finally {
+      setSubmittingEvt(false);
+    }
+  };
 
   useEffect(() => {
     if (!focusedPostId || loading || posts.length === 0) return;
@@ -158,12 +320,7 @@ export default function CampusPulsePage() {
     }
   };
 
-  // Reload feed if user's username or avatar changes
-  useEffect(() => {
-    if (user?.username) {
-      loadPulseData();
-    }
-  }, [user?.username, user?.avatarUrl]);
+  // Profile sync handled above without duplicate initial mount requests
 
   // Toggle Like (Instagram Heart)
   const handleToggleLike = async (post) => {
@@ -384,6 +541,354 @@ export default function CampusPulsePage() {
 
   return (
     <div className="max-w-2xl mx-auto pb-16 space-y-4">
+      {/* ============================================================== */}
+      {/* 0. HOME SCREEN NAVIGATION & ATRIA SYNC PORTAL BAR             */}
+      {/* ============================================================== */}
+      <div className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <button
+              type="button"
+              data-tour="discussions-posts"
+              onClick={() => switchHomeTab('feed')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                homeTab === 'feed'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              <TrendingUp size={13} />
+              <span>Feed &amp; Discussions</span>
+            </button>
+            <button
+              type="button"
+              data-tour="events-section"
+              onClick={() => switchHomeTab('events')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                homeTab === 'events'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              <Calendar size={13} />
+              <span>Events ({events.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => switchHomeTab('clubs')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                homeTab === 'clubs'
+                  ? 'bg-indigo-600 text-white shadow-xs'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
+            >
+              <Users size={13} />
+              <span>Clubs &amp; Groups</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Atria Sync Portal Quick Bar + Real Last Updated Timestamp */}
+        <div
+          data-tour="atria-sync"
+          className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (!requireAuthForAction('Sign in to sync your attendance from the Atria Portal.')) return;
+                setSyncModalOpen(true);
+              }}
+              className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-bold text-[11px] flex items-center gap-1.5 border border-indigo-200/70 dark:border-indigo-800/60 transition-colors"
+            >
+              <RefreshCw size={12} />
+              <span>Atria Sync Portal</span>
+            </button>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              Last Updated:{' '}
+              <strong className="text-slate-700 dark:text-slate-200">
+                {lastSyncedAt
+                  ? new Date(lastSyncedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })
+                  : 'Not synced yet'}
+              </strong>
+            </span>
+          </div>
+          <Link
+            to="/attendance"
+            className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-0.5 shrink-0"
+          >
+            <span>View Attendance</span>
+            <ArrowRight size={11} />
+          </Link>
+        </div>
+
+        {syncBannerMsg && (
+          <div className="p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
+            <CheckCircle2 size={13} />
+            <span>{syncBannerMsg}</span>
+          </div>
+        )}
+      </div>
+
+      {/* ============================================================== */}
+      {/* HOME TAB: EVENTS VIEW                                          */}
+      {/* ============================================================== */}
+      {homeTab === 'events' && (
+        <div className="space-y-4">
+          <FeatureHint
+            hintId="events_tab"
+            title="Campus & Club Events"
+            description="See club-organized fests and workshops with posters, RSVP, or apply directly through attached forms—confirmed registrations trigger an in-app notification."
+          />
+
+          <div className="flex items-center justify-between px-1">
+            <div>
+              <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Calendar size={17} className="text-rose-500" />
+                <span>Upcoming Campus Events</span>
+              </h2>
+              <p className="text-[11px] text-slate-400">Register or apply directly to campus and club events</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (!requireAuthForAction('Sign in to publish an event.')) return;
+                setCreateEventOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1 shadow-xs"
+            >
+              <Plus size={14} />
+              <span>Post Event</span>
+            </button>
+          </div>
+
+          {events.length === 0 ? (
+            <div className="p-10 text-center rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-400">
+              No campus events scheduled yet.
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              {events.map((evt) => {
+                const safeApplyUrl = evt.linkUrl && /^https?:\/\//i.test(evt.linkUrl) ? evt.linkUrl : null;
+                return (
+                  <div
+                    key={evt._id}
+                    id={`home-event-${evt._id}`}
+                    className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
+                  >
+                    {evt.imageUrl && (
+                      <div
+                        className="relative h-48 sm:h-56 w-full bg-slate-900 cursor-pointer"
+                        onClick={() => setSelectedEventDetail(evt)}
+                      >
+                        <img
+                          src={resolveAssetUrl(evt.imageUrl)}
+                          alt={evt.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-black/10" />
+                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-rose-600 text-white">
+                          {evt.category || 'Event'}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="p-4 sm:p-5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          evt.organizerType === 'club'
+                            ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        }`}>
+                          {evt.organizerType === 'club'
+                            ? `Club: ${evt.organizerName || evt.groupName}`
+                            : `Organizer: ${evt.organizerName || evt.creatorName || 'Campus Student'}`}
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-rose-600 dark:text-rose-400">
+                          {evt.date || 'Upcoming'} {evt.time ? `• ${evt.time}` : ''}
+                        </span>
+                      </div>
+
+                      <h3
+                        onClick={() => setSelectedEventDetail(evt)}
+                        className="text-base font-bold text-slate-900 dark:text-white cursor-pointer hover:text-indigo-600"
+                      >
+                        {evt.title}
+                      </h3>
+
+                      {evt.description && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {evt.description}
+                        </p>
+                      )}
+
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-slate-500 flex items-center gap-1">
+                          <MapPin size={13} className="text-rose-500" />
+                          <span>{evt.venue || evt.location || 'Campus'}</span>
+                          <span className="text-slate-300 dark:text-slate-700">·</span>
+                          <span>{evt.goingCount || 0} registered</span>
+                        </span>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => handleEventRsvp(evt._id, 'going')}
+                            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                              evt.userRsvp === 'going'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-rose-600 hover:bg-rose-700 text-white'
+                            }`}
+                          >
+                            {evt.userRsvp === 'going' ? '✓ Registered' : 'Register'}
+                          </button>
+
+                          {safeApplyUrl && (
+                            <button
+                              type="button"
+                              onClick={() => handleEventRsvp(evt._id, 'going', safeApplyUrl)}
+                              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1"
+                            >
+                              <span>Apply via Form</span>
+                              <ExternalLink size={12} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* HOME TAB: CLUBS & GROUPS VIEW                                  */}
+      {/* ============================================================== */}
+      {homeTab === 'clubs' && (
+        <div className="space-y-4">
+          <FeatureHint
+            hintId="clubs_groups"
+            title="Clubs & Study Groups Hub"
+            description="Open your joined clubs and groups directly from Home, create new student clubs, or explore open campus communities."
+          />
+
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <Users size={17} className="text-indigo-600" />
+                  <span>Clubs &amp; Groups</span>
+                </h2>
+                <p className="text-[11px] text-slate-400">Your joined communities and open campus clubs</p>
+              </div>
+              <div className="flex items-center gap-2">
+                {isAuthenticated && outletCtx.onOpenCreateGroup && (
+                  <button
+                    type="button"
+                    onClick={outletCtx.onOpenCreateGroup}
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1"
+                  >
+                    <Plus size={13} />
+                    <span>Create</span>
+                  </button>
+                )}
+                <Link
+                  to="/explore"
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold"
+                >
+                  Explore All
+                </Link>
+              </div>
+            </div>
+
+            {!isAuthenticated ? (
+              <p className="text-xs text-slate-500 py-4 text-center">
+                Sign in to view your clubs, join groups, and chat with members.
+              </p>
+            ) : clubs.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400 space-y-2">
+                <p>No clubs or groups created yet.</p>
+                {outletCtx.onOpenCreateGroup && (
+                  <button
+                    type="button"
+                    onClick={outletCtx.onOpenCreateGroup}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-bold text-xs"
+                  >
+                    Create First Club or Group
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {myGroups.length > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Joined ({myGroups.length})
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {myGroups.map((g) => (
+                        <Link
+                          key={g._id}
+                          to={`/groups/${g._id}`}
+                          className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700 hover:border-indigo-300 flex items-center gap-3"
+                        >
+                          <div className={`w-9 h-9 rounded-xl bg-gradient-to-tr ${g.iconBg || 'from-indigo-600 to-purple-600'} text-white font-bold text-sm flex items-center justify-center shrink-0`}>
+                            {g.name?.charAt(0) || 'C'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{g.name}</p>
+                            <p className="text-[10px] text-slate-400">{g.category} • {g.memberCount} members</p>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {clubs.filter((g) => !g.isMember).length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      Discover More Clubs &amp; Groups
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {clubs.filter((g) => !g.isMember).slice(0, 6).map((g) => (
+                        <Link
+                          key={g._id}
+                          to="/explore"
+                          className="p-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-indigo-300 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{g.name}</p>
+                            <p className="text-[10px] text-slate-400">{g.category} • {g.memberCount} members</p>
+                          </div>
+                          <ArrowRight size={13} className="text-indigo-500 shrink-0" />
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* HOME TAB: DISCUSSIONS & STORIES VIEW                           */}
+      {/* ============================================================== */}
+      {homeTab === 'feed' && (
+        <div className="space-y-4">
+      <FeatureHint
+        hintId="campus_pulse"
+        title="Campus Feed & 24h Stories"
+        description="Share photos, polls, and quick 24h Campus Stories, or switch tabs above to browse Events and Clubs & Groups."
+      />
+
       {/* ============================================================== */}
       {/* 1. COMPACT INSTAGRAM STORIES TRAY (TOP HORIZONTAL RAIL)        */}
       {/* ============================================================== */}
@@ -925,6 +1430,8 @@ export default function CampusPulsePage() {
           })}
         </div>
       )}
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* MODAL 1: AUTHENTIC FULLSCREEN INSTAGRAM STORY VIEWER           */}
@@ -1450,6 +1957,211 @@ export default function CampusPulsePage() {
         kind="post"
         item={sharePostModal}
       />
+
+      <AtriaPortalSyncModal
+        isOpen={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        onSuccess={(data) => {
+          setLastSyncedAt(data?.extractedAt || new Date().toISOString());
+          setSyncBannerMsg(data?.message || 'Atria portal records synced successfully!');
+          setTimeout(() => setSyncBannerMsg(''), 4500);
+        }}
+      />
+
+      {/* Create Event Modal (with Poster Image Upload + Club Association + Google Form Link) */}
+      {createEventOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 shadow-2xl space-y-3 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Post Campus / Club Event</h3>
+              <button type="button" onClick={() => setCreateEventOpen(false)} className="text-slate-400 hover:text-slate-600">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateHomeEvent} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Event Title *</label>
+                <input
+                  type="text"
+                  required
+                  value={evtForm.title}
+                  onChange={(e) => setEvtForm({ ...evtForm, title: e.target.value })}
+                  placeholder="e.g. AI Hackathon 2026"
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
+              {clubs.filter((g) => g.myRole === 'admin').length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Organizing Club / Group (Optional)
+                  </label>
+                  <select
+                    value={evtForm.groupId}
+                    onChange={(e) => setEvtForm({ ...evtForm, groupId: e.target.value })}
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="">Independent Student Organizer</option>
+                    {clubs.filter((g) => g.myRole === 'admin').map((g) => (
+                      <option key={g._id} value={g._id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date</label>
+                  <input
+                    type="text"
+                    value={evtForm.date}
+                    onChange={(e) => setEvtForm({ ...evtForm, date: e.target.value })}
+                    placeholder="e.g. Dec 20, 2026"
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Location</label>
+                  <input
+                    type="text"
+                    value={evtForm.location}
+                    onChange={(e) => setEvtForm({ ...evtForm, location: e.target.value })}
+                    placeholder="e.g. Main Auditorium"
+                    className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Application / Google Form Link (Optional)
+                </label>
+                <input
+                  type="url"
+                  value={evtForm.linkUrl}
+                  onChange={(e) => setEvtForm({ ...evtForm, linkUrl: e.target.value })}
+                  placeholder="https://forms.gle/..."
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Event Poster Image (Optional)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setEvtPosterFile(f);
+                    setEvtPosterPreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="w-full text-xs text-slate-500 file:mr-2.5 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-rose-50 file:text-rose-700 dark:file:bg-rose-950/50 dark:file:text-rose-300"
+                />
+                {evtPosterPreview && (
+                  <img
+                    src={evtPosterPreview}
+                    alt="Poster preview"
+                    className="mt-2 h-28 w-full object-cover rounded-xl border border-slate-200 dark:border-slate-700"
+                  />
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Description</label>
+                <textarea
+                  rows={3}
+                  value={evtForm.description}
+                  onChange={(e) => setEvtForm({ ...evtForm, description: e.target.value })}
+                  placeholder="Event details, schedule, and eligibility..."
+                  className="w-full px-3 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submittingEvt}
+                className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {submittingEvt ? 'Publishing...' : 'Publish Event'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Event Details Modal */}
+      {selectedEventDetail && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs"
+          onClick={() => setSelectedEventDetail(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl overflow-hidden shadow-2xl border border-slate-200 dark:border-slate-800"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {selectedEventDetail.imageUrl && (
+              <img
+                src={resolveAssetUrl(selectedEventDetail.imageUrl)}
+                alt={selectedEventDetail.title}
+                className="w-full h-48 object-cover"
+              />
+            )}
+            <div className="p-5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-purple-600 dark:text-purple-400">
+                    {selectedEventDetail.organizerType === 'club'
+                      ? `Club: ${selectedEventDetail.organizerName || selectedEventDetail.groupName}`
+                      : `Organizer: ${selectedEventDetail.organizerName || selectedEventDetail.creatorName || 'Campus Student'}`}
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {selectedEventDetail.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedEventDetail(null)}
+                  className="text-slate-400 hover:text-slate-600"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 whitespace-pre-line">
+                {selectedEventDetail.description || 'Campus event.'}
+              </p>
+              <div className="text-[11px] text-slate-500 flex items-center gap-3">
+                <span>📅 {selectedEventDetail.date || 'Upcoming'}</span>
+                <span>📍 {selectedEventDetail.venue || selectedEventDetail.location || 'Campus'}</span>
+              </div>
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => handleEventRsvp(selectedEventDetail._id, 'going')}
+                  className={`flex-1 py-2 rounded-xl text-xs font-bold ${
+                    selectedEventDetail.userRsvp === 'going' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                  }`}
+                >
+                  {selectedEventDetail.userRsvp === 'going' ? '✓ Registered' : 'Register for Event'}
+                </button>
+                {selectedEventDetail.linkUrl && /^https?:\/\//i.test(selectedEventDetail.linkUrl) && (
+                  <button
+                    type="button"
+                    onClick={() => handleEventRsvp(selectedEventDetail._id, 'going', selectedEventDetail.linkUrl)}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold flex items-center gap-1"
+                  >
+                    <span>Open Form</span>
+                    <ExternalLink size={12} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

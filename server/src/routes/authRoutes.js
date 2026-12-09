@@ -10,6 +10,7 @@ import {
   verifyEduOtp,
   getMe,
   updateProfile,
+  updateOnboarding,
   issueOrResumeGuestSession
 } from '../controllers/authController.js';
 import { authenticate } from '../middleware/auth.js';
@@ -57,6 +58,7 @@ router.post('/guest-session', issueOrResumeGuestSession);
 // Authenticated Routes
 router.get('/me', authenticate, getMe);
 router.put('/profile', authenticate, updateProfile);
+router.put('/onboarding', authenticate, updateOnboarding);
 router.post('/change-password', authenticate, changePwdLimiter, changePassword);
 router.post('/edu/send-otp', authenticate, sendEduOtp);
 router.post('/edu/verify-otp', authenticate, verifyEduOtp);

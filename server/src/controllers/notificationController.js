@@ -1,4 +1,5 @@
 import { CONFIG } from '../config/index.js';
+import { db } from '../db/db.js';
 import {
   subscribeUser,
   unsubscribeUser,
@@ -64,11 +65,51 @@ export async function getStatus(req, res) {
 
 export async function getAlerts(req, res) {
   try {
-    const alerts = await getActiveAlertsForUser(req.user._id);
-    res.json({ alerts, count: alerts.length });
+    const [alerts, rawNotifications] = await Promise.all([
+      getActiveAlertsForUser(req.user._id),
+      db.find('notifications', { userId: req.user._id })
+    ]);
+
+    const notifications = (rawNotifications || [])
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
+      .slice(0, 30);
+    const unreadCount = notifications.filter((n) => !n.read).length;
+
+    res.json({
+      alerts,
+      notifications,
+      unreadCount,
+      count: alerts.length + unreadCount
+    });
   } catch (err) {
     console.error('[NotificationController] getAlerts error:', err);
     res.status(500).json({ message: 'Failed to load active alerts.' });
+  }
+}
+
+export async function markNotificationRead(req, res) {
+  try {
+    const { notificationId } = req.params;
+    const notif = await db.findById('notifications', notificationId);
+    if (!notif || notif.userId !== req.user._id) {
+      return res.status(404).json({ message: 'Notification not found.' });
+    }
+    const updated = await db.updateById('notifications', notificationId, { read: true });
+    res.json({ notification: updated });
+  } catch (err) {
+    console.error('[NotificationController] markNotificationRead error:', err);
+    res.status(500).json({ message: 'Failed to mark notification read.' });
+  }
+}
+
+export async function markAllNotificationsRead(req, res) {
+  try {
+    const list = await db.find('notifications', { userId: req.user._id, read: false });
+    await Promise.all(list.map((n) => db.updateById('notifications', n._id, { read: true })));
+    res.json({ updated: list.length });
+  } catch (err) {
+    console.error('[NotificationController] markAllNotificationsRead error:', err);
+    res.status(500).json({ message: 'Failed to mark notifications read.' });
   }
 }
 

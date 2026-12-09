@@ -232,16 +232,22 @@ export default function AssignmentsPage() {
                 </div>
 
                 <div className="flex items-center gap-2.5 self-end sm:self-center flex-shrink-0">
-                  <a
-                    href={resolveAssetUrl(item.fileUrl)}
-                    download={item.fileName}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                  >
-                    <Download size={14} />
-                    <span>Download</span>
-                  </a>
+                  {String(item.fileName || '').toLowerCase().endsWith('.pdf') || item.fileType === 'application/pdf' ? (
+                    <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 text-[11px] font-semibold">
+                      PDF download disabled
+                    </span>
+                  ) : (
+                    <a
+                      href={resolveAssetUrl(item.fileUrl)}
+                      download={item.fileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                    >
+                      <Download size={14} />
+                      <span>Download</span>
+                    </a>
+                  )}
                 </div>
               </div>
             );

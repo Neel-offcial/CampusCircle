@@ -138,12 +138,23 @@ export async function uploadAssignment(req, res) {
   }
 }
 
+function isPdfResource(fileName = '', fileType = '') {
+  return (
+    String(fileName).toLowerCase().endsWith('.pdf') ||
+    String(fileType).toLowerCase() === 'application/pdf'
+  );
+}
+
 export async function downloadAssignment(req, res) {
   try {
     const { assignmentId } = req.params;
     const assignment = await db.findById('assignments', assignmentId);
     if (!assignment) {
       return res.status(404).json({ message: 'Assignment document not found.' });
+    }
+
+    if (isPdfResource(assignment.fileName, assignment.fileType)) {
+      return res.status(403).json({ message: 'PDF viewing and downloading has been disabled.' });
     }
 
     // Server-side security check: must be a member of the group
@@ -193,6 +204,10 @@ export async function previewAssignment(req, res) {
     const assignment = await db.findById('assignments', assignmentId);
     if (!assignment) {
       return res.status(404).json({ message: 'Assignment not found.' });
+    }
+
+    if (isPdfResource(assignment.fileName, assignment.fileType)) {
+      return res.status(403).json({ message: 'PDF viewing and downloading has been disabled.' });
     }
 
     // Server-side membership check

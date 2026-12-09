@@ -20,6 +20,7 @@ import {
   Upload,
   Menu
 } from 'lucide-react';
+import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import CRApplyModal from './CRApplyModal';
@@ -127,37 +128,62 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
     };
   }, []);
 
-  // Live Academic Alerts & Push Notification State
+  // Live Academic Alerts, In-App Notifications & Push State
   const [alerts, setAlerts] = useState([]);
+  const [inAppNotifications, setInAppNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [isPushSubscribed, setIsPushSubscribed] = useState(false);
   const [pushLoading, setPushLoading] = useState(false);
   const [testPushLoading, setTestPushLoading] = useState(false);
   const [pushStatusMessage, setPushStatusMessage] = useState('');
 
-  // Register service worker and load alerts on mount (authenticated only)
+  const refreshNotificationsData = async () => {
+    try {
+      const data = await fetchActiveAlerts();
+      setAlerts(data.alerts || []);
+      setInAppNotifications(data.notifications || []);
+      setUnreadCount(data.unreadCount || 0);
+    } catch {
+      // ignore background fetch errors
+    }
+  };
+
+  // Register service worker and load alerts/notifications on mount (authenticated only)
   useEffect(() => {
     if (!user) return;
     registerServiceWorker();
 
-    // Check if browser already has active push subscription
     getCurrentPushSubscription().then((sub) => {
       setIsPushSubscribed(Boolean(sub));
     });
 
-    // Load active academic alerts (IA in 1 week, assignments due in 24h, events closing in 24h)
-    fetchActiveAlerts()
-      .then((data) => setAlerts(data.alerts || []))
-      .catch(() => {});
+    refreshNotificationsData();
+    window.addEventListener('campuscircle:notifications-refresh', refreshNotificationsData);
+    return () => window.removeEventListener('campuscircle:notifications-refresh', refreshNotificationsData);
   }, [user]);
 
   // Refresh alerts when opening the notifications dropdown
   useEffect(() => {
     if (showNotifications && user) {
-      fetchActiveAlerts()
-        .then((data) => setAlerts(data.alerts || []))
-        .catch(() => {});
+      refreshNotificationsData();
     }
   }, [showNotifications, user]);
+
+  const handleOpenInAppNotification = async (notif) => {
+    setShowNotifications(false);
+    if (!notif.read) {
+      setInAppNotifications((prev) => prev.map((n) => (n._id === notif._id ? { ...n, read: true } : n)));
+      setUnreadCount((c) => Math.max(0, c - 1));
+      api.post(`/notifications/${notif._id}/read`).catch(() => {});
+    }
+    navigate(notif.url || '/');
+  };
+
+  const handleMarkAllRead = async () => {
+    setInAppNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadCount(0);
+    api.post('/notifications/read-all').catch(() => {});
+  };
 
   // Toggle Push Notifications (Enable / Disable)
   const handleTogglePush = async () => {
@@ -315,7 +341,7 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
         )}
 
         {/* Notifications Bell Dropdown */}
-        <div className="relative" ref={notificationsRef}>
+        <div className="relative" ref={notificationsRef} data-tour="notifications-bell">
           <button
             type="button"
             onClick={() => {
@@ -330,9 +356,9 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
             title="Notifications & Academic Alerts"
           >
             <Bell size={17} />
-            {alerts.length > 0 ? (
-              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900 animate-pulse">
-                {alerts.length}
+            {alerts.length + unreadCount > 0 ? (
+              <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white dark:ring-slate-900">
+                {alerts.length + unreadCount}
               </span>
             ) : (
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-indigo-500 ring-2 ring-white dark:ring-slate-900"></span>
@@ -344,20 +370,31 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
               {/* Header */}
               <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-slate-800 px-1">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-black text-slate-900 dark:text-white">Academic Alerts</span>
-                  {alerts.length > 0 && (
+                  <span className="text-xs font-black text-slate-900 dark:text-white">Notifications &amp; Alerts</span>
+                  {alerts.length + unreadCount > 0 && (
                     <span className="px-1.5 py-0.2 rounded-full text-[9px] font-black bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900">
-                      {alerts.length} Active
+                      {alerts.length + unreadCount} New
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowNotifications(false)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold"
-                >
-                  <X size={14} />
-                </button>
+                <div className="flex items-center gap-2">
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleMarkAllRead}
+                      className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowNotifications(false)}
+                    className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 text-sm font-bold"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
               </div>
 
               {/* Browser Push Device Card */}
@@ -416,12 +453,45 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
                 </div>
               )}
 
-              {/* Active Alerts List (Targeted to IA, Assignments, Events) */}
+              {/* Active Alerts & In-App Notifications List */}
               <div className="flex-1 overflow-y-auto space-y-1.5 pr-0.5">
-                {alerts.length === 0 ? (
+                {inAppNotifications.map((notif) => (
+                  <div
+                    key={notif._id}
+                    onClick={() => handleOpenInAppNotification(notif)}
+                    className={`p-2.5 rounded-xl transition-colors cursor-pointer border ${
+                      notif.read
+                        ? 'bg-white dark:bg-slate-900 border-transparent hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                        : 'bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-200/70 dark:border-indigo-900/50 hover:bg-indigo-50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-1.5">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug flex items-center gap-1.5">
+                        {!notif.read && <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 shrink-0" />}
+                        <span>{notif.title}</span>
+                      </p>
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-md bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
+                        Event
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                      {notif.body}
+                    </p>
+                    <div className="flex items-center justify-between text-[10px] text-indigo-600 dark:text-indigo-400 font-bold mt-1.5">
+                      <span>View Event Details &rarr;</span>
+                      {notif.createdAt && (
+                        <span className="text-[9px] text-slate-400 font-medium">
+                          {new Date(notif.createdAt).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {alerts.length === 0 && inAppNotifications.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400 space-y-1">
                     <p className="font-bold text-slate-600 dark:text-slate-300">All Caught Up! 🎉</p>
-                    <p className="text-[11px]">No exams approaching in 7 days or assignments due in 24 hours.</p>
+                    <p className="text-[11px]">No event confirmations, exams in 7 days, or assignments due in 24h.</p>
                   </div>
                 ) : (
                   alerts.map((alert) => (

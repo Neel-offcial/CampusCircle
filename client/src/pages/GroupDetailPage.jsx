@@ -98,6 +98,8 @@ export default function GroupDetailPage() {
   const [eventLocation, setEventLocation] = useState('');
   const [eventDesc, setEventDesc] = useState('');
   const [eventLinkUrl, setEventLinkUrl] = useState('');
+  const [eventPosterFile, setEventPosterFile] = useState(null);
+  const [eventPosterPreview, setEventPosterPreview] = useState(null);
   const [eventSubmitting, setEventSubmitting] = useState(false);
   const [eventSuccess, setEventSuccess] = useState('');
 
@@ -107,17 +109,21 @@ export default function GroupDetailPage() {
     setEventSubmitting(true);
     setEventSuccess('');
     try {
-      await api.post('/feed/events', {
-        title: eventTitle.trim(),
-        category: 'Club Event',
-        date: eventDate.trim() || 'Upcoming',
-        time: eventTime.trim(),
-        location: eventLocation.trim() || 'Campus',
-        description: eventDesc.trim(),
-        linkUrl: eventLinkUrl.trim() || null,
-        groupId: group._id
+      const formData = new FormData();
+      formData.append('title', eventTitle.trim());
+      formData.append('category', 'Club Event');
+      formData.append('date', eventDate.trim() || 'Upcoming');
+      formData.append('time', eventTime.trim());
+      formData.append('location', eventLocation.trim() || 'Campus');
+      formData.append('description', eventDesc.trim());
+      if (eventLinkUrl.trim()) formData.append('linkUrl', eventLinkUrl.trim());
+      formData.append('groupId', group._id);
+      if (eventPosterFile) formData.append('image', eventPosterFile);
+
+      await api.post('/feed/events', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
       });
-      setEventSuccess('Event published to Campus Feed successfully!');
+      setEventSuccess('Event published under ' + group.name + ' successfully!');
       setTimeout(() => {
         setEventSuccess('');
         setEventModalOpen(false);
@@ -127,6 +133,8 @@ export default function GroupDetailPage() {
         setEventLocation('');
         setEventDesc('');
         setEventLinkUrl('');
+        setEventPosterFile(null);
+        setEventPosterPreview(null);
       }, 1200);
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to publish event.');
@@ -681,18 +689,22 @@ export default function GroupDetailPage() {
                                     </p>
                                   </div>
                                 </div>
-                                <a
-                                  href={resolveAssetUrl(msg.fileUrl)}
-                                  download={msg.fileName}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className={`p-1.5 rounded-lg transition-colors ${
-                                    msg.isMine ? 'hover:bg-indigo-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400'
-                                  }`}
-                                  title="Download"
-                                >
-                                  <Download size={14} />
-                                </a>
+                                {String(msg.fileName || '').toLowerCase().endsWith('.pdf') ? (
+                                  <span className="text-[10px] font-semibold opacity-70">PDF disabled</span>
+                                ) : (
+                                  <a
+                                    href={resolveAssetUrl(msg.fileUrl)}
+                                    download={msg.fileName}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={`p-1.5 rounded-lg transition-colors ${
+                                      msg.isMine ? 'hover:bg-indigo-600 text-white' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-indigo-600 dark:text-indigo-400'
+                                    }`}
+                                    title="Download"
+                                  >
+                                    <Download size={14} />
+                                  </a>
+                                )}
                               </div>
                             )}
                           </div>
@@ -887,15 +899,21 @@ export default function GroupDetailPage() {
                       {item.fileName}
                     </span>
                     <div className="flex items-center gap-2">
-                      <a
-                        href={resolveAssetUrl(item.fileUrl)}
-                        download={item.fileName}
-                        className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors"
-                        title="Download Document"
-                      >
-                        <Download size={13} />
-                        <span>Download</span>
-                      </a>
+                      {String(item.fileName || '').toLowerCase().endsWith('.pdf') || item.fileType === 'application/pdf' ? (
+                        <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 text-[10px] font-semibold">
+                          PDF disabled
+                        </span>
+                      ) : (
+                        <a
+                          href={resolveAssetUrl(item.fileUrl)}
+                          download={item.fileName}
+                          className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 transition-colors"
+                          title="Download Document"
+                        >
+                          <Download size={13} />
+                          <span>Download</span>
+                        </a>
+                      )}
                       {item.canDelete && (
                         <button
                           onClick={() => handleDeleteAssignment(item._id)}
@@ -1052,16 +1070,22 @@ export default function GroupDetailPage() {
                             <Eye size={13} />
                           </button>
                         )}
-                        <a
-                          href={resolveAssetUrl(f.fileUrl)}
-                          download={f.fileName}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 text-xs font-semibold flex items-center gap-1 transition-colors"
-                        >
-                          <Download size={12} />
-                          <span>Save</span>
-                        </a>
+                        {String(f.fileName || '').toLowerCase().endsWith('.pdf') ? (
+                          <span className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-400 text-[10px] font-semibold">
+                            PDF disabled
+                          </span>
+                        ) : (
+                          <a
+                            href={resolveAssetUrl(f.fileUrl)}
+                            download={f.fileName}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 text-indigo-600 dark:text-indigo-400 text-xs font-semibold flex items-center gap-1 transition-colors"
+                          >
+                            <Download size={12} />
+                            <span>Save</span>
+                          </a>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1627,6 +1651,29 @@ export default function GroupDetailPage() {
                   placeholder="https://forms.gle/... or https://unstop.com/..."
                   className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Event Poster / Banner Image (Optional)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setEventPosterFile(f);
+                    setEventPosterPreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-purple-50 file:text-purple-700 dark:file:bg-purple-950/50 dark:file:text-purple-300 cursor-pointer"
+                />
+                {eventPosterPreview && (
+                  <img
+                    src={eventPosterPreview}
+                    alt="Event poster preview"
+                    className="mt-2 h-28 w-full object-cover rounded-xl border border-slate-200 dark:border-slate-700"
+                  />
+                )}
               </div>
 
               <div>

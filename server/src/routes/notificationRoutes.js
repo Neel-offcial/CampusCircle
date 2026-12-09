@@ -5,6 +5,8 @@ import {
   unsubscribe,
   getStatus,
   getAlerts,
+  markNotificationRead,
+  markAllNotificationsRead,
   testPush,
   triggerAlertCheck
 } from '../controllers/notificationController.js';
@@ -19,6 +21,8 @@ router.get('/vapid-public-key', getVapidPublicKey);
 router.use(authenticate);
 router.get('/status', getStatus);
 router.get('/alerts', getAlerts);
+router.post('/read-all', markAllNotificationsRead);
+router.post('/:notificationId/read', markNotificationRead);
 router.post('/subscribe', subscribe);
 router.post('/unsubscribe', unsubscribe);
 router.post('/test-push', testPush);

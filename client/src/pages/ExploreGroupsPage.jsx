@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate, useOutletContext } from 'react-router-dom';
-import { Compass, Users, Lock, Globe, Plus, Search, KeyRound, Check } from 'lucide-react';
+import { Link, useNavigate, useOutletContext } from 'react-router-dom';
+import { Compass, Users, Lock, Globe, Plus, Search, Calendar, Check } from 'lucide-react';
 import api from '../services/api';
 
 export default function ExploreGroupsPage() {
   const { onOpenCreateGroup } = useOutletContext();
   const [groups, setGroups] = useState([]);
+  const [clubEvents, setClubEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [search, setSearch] = useState('');
@@ -18,8 +19,12 @@ export default function ExploreGroupsPage() {
 
   const loadExploreGroups = async () => {
     try {
-      const res = await api.get(`/groups?category=${selectedCategory}&search=${encodeURIComponent(search)}`);
-      setGroups(res.data.groups || []);
+      const [grpRes, evtRes] = await Promise.all([
+        api.get(`/groups?category=${selectedCategory}&search=${encodeURIComponent(search)}`),
+        api.get('/feed/events').catch(() => ({ data: { events: [] } }))
+      ]);
+      setGroups(grpRes.data.groups || []);
+      setClubEvents(evtRes.data.events || []);
     } catch (err) {
       console.error('Failed to search groups:', err);
     } finally {
@@ -130,6 +135,32 @@ export default function ExploreGroupsPage() {
                 <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 mt-1.5 leading-relaxed">
                   {group.description || 'College collaboration group.'}
                 </p>
+
+                {/* Events Organized by This Club */}
+                {(() => {
+                  const organizedEvents = clubEvents.filter((e) => e.groupId === group._id);
+                  if (organizedEvents.length === 0) return null;
+                  return (
+                    <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1">
+                        <Calendar size={11} />
+                        Events by {group.name}
+                      </span>
+                      {organizedEvents.slice(0, 2).map((evt) => (
+                        <Link
+                          key={evt._id}
+                          to={`/?tab=events&event=${evt._id}`}
+                          className="block p-2 rounded-xl bg-purple-50/60 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/50 text-[11px] hover:border-purple-300"
+                        >
+                          <p className="font-bold text-slate-900 dark:text-white line-clamp-1">{evt.title}</p>
+                          <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                            {evt.date || 'Upcoming'} • Organizer: {evt.organizerName || group.name}
+                          </p>
+                        </Link>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="mt-5 pt-3.5 border-t border-slate-100 dark:border-slate-800 space-y-3">

@@ -26,7 +26,7 @@ router.post('/pulses/:pulseId/react', authenticate, reactPulse);
 
 // Campus Events & Fests
 router.get('/events', authenticateReadPreview, getEvents);
-router.post('/events', authenticate, requireVerified, createEvent);
+router.post('/events', authenticate, requireVerified, upload.single('image'), createEvent);
 router.post('/events/:eventId/rsvp', authenticate, rsvpEvent);
 
 // Newsfeed Posts & Polls

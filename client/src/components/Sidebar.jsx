@@ -23,14 +23,14 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 
 export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
-  const { user, isAuthenticated, guestRemainingSeconds, requireAuthForAction, openAuthModal, logout, isVerified } = useAuth();
+  const { user, isAuthenticated, guestRemainingSeconds, requireAuthForAction, openAuthModal, logout, isVerified, replayTour } = useAuth();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   // Top Items: Home Feed & My Tab
   const mainLinks = [
-    { to: '/', label: 'Home Feed', icon: Flame, exact: true },
-    { to: '/my-tab', label: 'My Tab (Academics)', icon: LayoutGrid }
+    { to: '/', label: 'Home Feed', icon: Flame, exact: true, tour: 'home-feed' },
+    { to: '/my-tab', label: 'My Tab (Academics)', icon: LayoutGrid, tour: 'academic-resources' }
   ];
 
   // Highlighted Campus Life (Pushed to the top)
@@ -40,14 +40,13 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
     { to: '/confessions', label: 'Anon Confessions', icon: Sparkles, badge: 'ANON' }
   ];
 
-  // Academic Suite
+  // Academic Suite (My Groups/My Clubs removed from My Tabs nav; Clubs & Groups accessed via Home / Bottom Nav)
   const academicLinks = [
     { to: '/attendance', label: 'Attendance & Time', icon: Clock },
     { to: '/academic-calendar', label: 'Academic Calendar', icon: CalendarDays },
     { to: '/assignments', label: 'Assignments', icon: FileCheck },
     { to: '/gpa-predictor', label: 'GPA Predictor', icon: TrendingUp },
-    { to: '/groups', label: 'My Groups', icon: Users },
-    { to: '/explore', label: 'Explore Groups', icon: Compass }
+    { to: '/explore', label: 'Explore Clubs & Groups', icon: Compass }
   ];
 
   const renderLink = (item) => {
@@ -57,6 +56,7 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
         key={item.to}
         to={item.to}
         end={item.exact}
+        data-tour={item.tour || undefined}
         onClick={onItemClick}
         className={({ isActive }) =>
           `flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-150 ${
@@ -189,6 +189,20 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
         </div>
 
         {/* Current User Pill or Guest Status */}
+        {isAuthenticated && (
+          <button
+            type="button"
+            onClick={() => {
+              if (onItemClick) onItemClick();
+              replayTour();
+            }}
+            className="w-full py-1.5 px-3 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 text-xs font-semibold flex items-center justify-center gap-1.5 mb-2 transition-colors"
+          >
+            <Sparkles size={13} />
+            <span>Replay Guided Tour</span>
+          </button>
+        )}
+
         {!isAuthenticated ? (
           <div className="p-2.5 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 space-y-2">
             <div className="flex items-center justify-between text-[11px]">
