@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../db/db.js';
 import { CONFIG } from '../config/index.js';
 import { hashEmail, hashPassword, comparePassword, generateOtp } from '../utils/crypto.js';
-import { sendRegistrationOtp } from '../services/emailService.js';
+import { sendRegistrationOtp, sendPasswordResetOtp } from '../services/emailService.js';
 
 // Temporary store for registrations awaiting OTP
 // Key: email -> { username, password, fullName, email, department, semester, section, batch, otp, expiresAt }
@@ -11,6 +11,19 @@ const pendingRegistrations = new Map();
 
 // Temporary store for existing users doing one-time OTP
 const pendingOtps = new Map();
+
+// Temporary store for Forgot Password OTP resets
+// Key: userId -> { userId, email, otp, attempts, expiresAt }
+const pendingPasswordResets = new Map();
+
+async function findUserByIdentifier(identifier) {
+  const clean = String(identifier || '').trim().toLowerCase();
+  if (!clean) return null;
+  if (clean.includes('@')) {
+    return (await db.findOne('users', { email: clean })) || (await db.findOne('users', { username: clean }));
+  }
+  return (await db.findOne('users', { username: clean })) || (await db.findOne('users', { email: clean }));
+}
 
 /**
  * Step 1 of Registration: Validate details & send OTP to @atria.edu
@@ -148,17 +161,16 @@ export async function completeRegistration(req, res) {
 }
 
 /**
- * Standard login
+ * Standard login (accepts username or verified email)
  */
 export async function login(req, res) {
   try {
     const { username, password } = req.body;
     if (!username || !password) {
-      return res.status(400).json({ message: 'Username and password are required.' });
+      return res.status(400).json({ message: 'Username/email and password are required.' });
     }
 
-    const cleanUsername = username.trim().toLowerCase();
-    const user = await db.findOne('users', { username: cleanUsername });
+    const user = await findUserByIdentifier(username);
     if (!user) {
       return res.status(400).json({ message: 'Invalid username or password.' });
     }
@@ -179,6 +191,142 @@ export async function login(req, res) {
   } catch (err) {
     console.error('[Auth] Login error:', err);
     res.status(500).json({ message: 'Server error during login.' });
+  }
+}
+
+/**
+ * Forgot Password Step 1: Send 6-digit OTP to registered user email
+ */
+export async function initiateForgotPassword(req, res) {
+  try {
+    const rawIdentifier = req.body.identifier || req.body.email || req.body.username || '';
+    const cleanIdentifier = String(rawIdentifier).trim().toLowerCase();
+
+    if (!cleanIdentifier) {
+      return res.status(400).json({ message: 'Please enter your username or registered email address.' });
+    }
+
+    const user = await findUserByIdentifier(cleanIdentifier);
+    let previewUrl = null;
+    let deliveryMode = 'console';
+
+    if (user?.email) {
+      const recipientEmail = user.email.trim().toLowerCase();
+      const otp = generateOtp();
+      pendingPasswordResets.set(user._id, {
+        userId: user._id,
+        email: recipientEmail,
+        otp,
+        attempts: 0,
+        expiresAt: Date.now() + 10 * 60 * 1000
+      });
+
+      const emailRes = await sendPasswordResetOtp(recipientEmail, otp, user.fullName || user.username);
+      previewUrl = emailRes.mode === 'ethereal' ? (emailRes.previewUrl || null) : null;
+      deliveryMode = emailRes.mode || 'console';
+    }
+
+    res.json({
+      message: 'If an account with a registered email matches, a 6-digit password reset code has been sent.',
+      ...(previewUrl ? { previewUrl } : {}),
+      deliveryMode
+    });
+  } catch (err) {
+    console.error('[Auth] Initiate Forgot Password error:', err);
+    res.status(500).json({ message: 'Failed to process password reset request.' });
+  }
+}
+
+/**
+ * Forgot Password Step 2: Verify 6-digit OTP and set a new password
+ */
+export async function resetPasswordWithOtp(req, res) {
+  try {
+    const rawIdentifier = req.body.identifier || req.body.email || req.body.username || '';
+    const otp = String(req.body.otp || '').trim();
+    const newPassword = String(req.body.newPassword || '');
+
+    if (!rawIdentifier.trim() || !otp || !newPassword) {
+      return res.status(400).json({ message: 'Username/email, 6-digit OTP code, and new password are required.' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+    }
+
+    const user = await findUserByIdentifier(rawIdentifier);
+    const pending = user ? pendingPasswordResets.get(user._id) : null;
+
+    if (!user || !pending) {
+      return res.status(400).json({ message: 'No active password reset request found. Please request a new code.' });
+    }
+
+    if (Date.now() > pending.expiresAt) {
+      pendingPasswordResets.delete(user._id);
+      return res.status(400).json({ message: 'Reset code expired. Please request a new code.' });
+    }
+
+    if (pending.otp !== otp) {
+      pending.attempts += 1;
+      if (pending.attempts >= 5) {
+        pendingPasswordResets.delete(user._id);
+        return res.status(429).json({ message: 'Too many invalid reset attempts. Please request a new code.' });
+      }
+      return res.status(400).json({ message: 'Incorrect reset code. Please check your email and try again.' });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await db.updateById('users', user._id, { passwordHash });
+    pendingPasswordResets.delete(user._id);
+
+    res.json({
+      message: 'Password reset successful! You can now sign in with your new password.'
+    });
+  } catch (err) {
+    console.error('[Auth] Reset Password error:', err);
+    res.status(500).json({ message: 'Failed to reset password.' });
+  }
+}
+
+/**
+ * Authenticated Change Password for signed-in users
+ */
+export async function changePassword(req, res) {
+  try {
+    const currentPassword = String(req.body.currentPassword || '');
+    const newPassword = String(req.body.newPassword || '');
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ message: 'Current password and new password are required.' });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({ message: 'New password must be at least 6 characters long.' });
+    }
+
+    if (currentPassword === newPassword) {
+      return res.status(400).json({ message: 'New password must be different from your current password.' });
+    }
+
+    const user = await db.findById('users', req.user._id);
+    if (!user) {
+      return res.status(404).json({ message: 'User account not found.' });
+    }
+
+    const isMatch = await comparePassword(currentPassword, user.passwordHash);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Current password is incorrect.' });
+    }
+
+    const passwordHash = await hashPassword(newPassword);
+    await db.updateById('users', req.user._id, { passwordHash });
+
+    res.json({
+      message: 'Password changed successfully!'
+    });
+  } catch (err) {
+    console.error('[Auth] Change Password error:', err);
+    res.status(500).json({ message: 'Failed to change password.' });
   }
 }
 

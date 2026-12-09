@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Lock, User, Mail, AlertCircle, ArrowRight, CheckCircle2, RefreshCw, KeyRound, ArrowLeft, ShieldCheck, ExternalLink, Sparkles } from 'lucide-react';
+import { Lock, User, Mail, AlertCircle, ArrowRight, CheckCircle2, RefreshCw, KeyRound, ArrowLeft, ShieldCheck, ExternalLink } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function RegisterPage() {
@@ -27,17 +27,6 @@ export default function RegisterPage() {
 
   const { initiateRegister, completeRegister } = useAuth();
   const navigate = useNavigate();
-
-  // Quick fill helper for testing / presentation
-  const handleUseDemoEmail = () => {
-    setFormData(prev => ({
-      ...prev,
-      fullName: prev.fullName || 'Neel Kumar',
-      username: prev.username || 'neel_cse22',
-      email: 'neel.22cse@atria.edu',
-      password: prev.password || 'Atria@2026'
-    }));
-  };
 
   // Step 1: Initiate Registration
   const handleInitiate = async (e) => {
@@ -194,18 +183,9 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  College or Institutional Email *
-                </label>
-                <button
-                  type="button"
-                  onClick={handleUseDemoEmail}
-                  className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold hover:underline flex items-center gap-0.5"
-                >
-                  <Sparkles size={11} /> Auto-fill Demo
-                </button>
-              </div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                College or Institutional Email *
+              </label>
               <div className="relative">
                 <input
                   type="email"

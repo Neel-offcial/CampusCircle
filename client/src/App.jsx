@@ -7,6 +7,7 @@ import MandatoryAuthModal from './components/MandatoryAuthModal';
 import InstallAppBanner from './components/InstallAppBanner';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import DashboardPage from './pages/DashboardPage';
 import GroupsPage from './pages/GroupsPage';
 import ExploreGroupsPage from './pages/ExploreGroupsPage';
@@ -62,7 +63,9 @@ export default function App() {
     rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/';
 
   const isAuthPage =
-    location.pathname === '/login' || location.pathname === '/register';
+    location.pathname === '/login' ||
+    location.pathname === '/register' ||
+    location.pathname === '/forgot-password';
 
   const showAuthModal =
     !loading && !isAuthenticated && !isAuthPage && (guestExpired || authGateOpen);
@@ -77,6 +80,10 @@ export default function App() {
         <Route
           path="/register"
           element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <RegisterPage />}
+        />
+        <Route
+          path="/forgot-password"
+          element={isAuthenticated ? <Navigate to={safeRedirect} replace /> : <ForgotPasswordPage />}
         />
 
         <Route

@@ -29,22 +29,6 @@ export default function LoginPage() {
     }
   };
 
-  const handleDemoLogin = async (demoUsername, demoPass = 'password123') => {
-    setError('');
-    setLoading(true);
-    try {
-      await login(demoUsername, demoPass);
-      navigate(redirectTarget, { replace: true });
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          'Demo login failed. If the backend just woke up, wait a few seconds and try again.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-indigo-50/30 to-purple-50/20 dark:from-[#0b0f17] dark:via-[#111625] dark:to-[#0b0f17]">
       <div className="w-full max-w-4xl grid md:grid-cols-5 bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200/80 dark:border-slate-800 overflow-hidden">
@@ -105,7 +89,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Username
+                Username or Email
               </label>
               <div className="relative">
                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
@@ -114,16 +98,24 @@ export default function LoginPage() {
                   required
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="e.g. neel_dev"
+                  placeholder="Enter your username or @atria.edu email"
                   className="w-full pl-10 pr-4 py-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Password
+                </label>
+                <Link
+                  to={`/forgot-password?redirect=${encodeURIComponent(redirectTarget)}`}
+                  className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  Forgot password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <input
@@ -146,36 +138,6 @@ export default function LoginPage() {
               <ArrowRight size={15} />
             </button>
           </form>
-
-          {/* Quick Demo Logins for Lab Evaluator */}
-          <div className="mt-6 pt-5 border-t border-slate-100 dark:border-slate-800">
-            <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2.5 text-center">
-              ⚡ 1-Click Demo Evaluation Accounts
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => handleDemoLogin('neel_dev')}
-                className="p-2 rounded-xl border border-indigo-200 dark:border-indigo-900 bg-indigo-50/50 dark:bg-indigo-950/30 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold text-center transition-colors"
-              >
-                Neel (Student)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoLogin('sarah_admin')}
-                className="p-2 rounded-xl border border-purple-200 dark:border-purple-900 bg-purple-50/50 dark:bg-purple-950/30 hover:bg-purple-100 text-purple-700 dark:text-purple-300 text-[11px] font-semibold text-center transition-colors"
-              >
-                Sarah (Admin/CR)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDemoLogin('prof_prathyusha')}
-                className="p-2 rounded-xl border border-cyan-200 dark:border-cyan-900 bg-cyan-50/50 dark:bg-cyan-950/30 hover:bg-cyan-100 text-cyan-700 dark:text-cyan-300 text-[11px] font-semibold text-center transition-colors"
-              >
-                Prof. Prathyusha
-              </button>
-            </div>
-          </div>
 
           <p className="text-xs text-center text-slate-500 dark:text-slate-400 mt-6">
             Don't have an account?{' '}

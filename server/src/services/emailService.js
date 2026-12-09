@@ -74,7 +74,7 @@ export async function sendRegistrationOtp(email, otp, fullName = 'Student') {
   }
 
   if (!transporter) {
-    return { success: true, mode: 'console', otp, demoOtp: otp };
+    return { success: true, mode: 'console' };
   }
 
   try {
@@ -123,18 +123,90 @@ export async function sendRegistrationOtp(email, otp, fullName = 'Student') {
       success: true,
       messageId: info.messageId,
       previewUrl,
-      mode: deliveryMode,
-      otp,
-      demoOtp: otp
+      mode: deliveryMode
     };
   } catch (err) {
     console.error('[Email Service] Failed to deliver email via SMTP:', err.message);
     return {
-      success: true, // Still return success so user can use fallback OTP and isn't blocked
+      success: true, // Still return success so user isn't blocked when SMTP is offline
       error: err.message,
-      mode: 'fallback',
-      otp,
-      demoOtp: otp
+      mode: 'fallback'
+    };
+  }
+}
+
+/**
+ * Send 6-digit Password Reset OTP
+ */
+export async function sendPasswordResetOtp(email, otp, fullName = 'Student') {
+  console.log(`\n======================================================`);
+  console.log(`🔐 [EMAIL SERVICE] PASSWORD RESET OTP FOR: ${email}`);
+  console.log(`🔑 6-DIGIT RESET CODE: ${otp}`);
+  console.log(`📡 DELIVERY MODE: ${deliveryMode}`);
+  console.log(`======================================================\n`);
+
+  if (!transporter) {
+    await initTransporter();
+  }
+
+  if (!transporter) {
+    return { success: true, mode: 'console' };
+  }
+
+  try {
+    const fromAddress = process.env.SMTP_USER
+      ? `"CampusCircle Security" <${process.env.SMTP_USER}>`
+      : '"CampusCircle Security" <no-reply@campuscircle.atria.edu>';
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to: email,
+      subject: `CampusCircle Password Reset Code: ${otp}`,
+      html: `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 18px; background: #ffffff;">
+          <div style="text-align: center; margin-bottom: 20px;">
+            <div style="display: inline-block; width: 44px; height: 44px; line-height: 44px; background: #4f46e5; color: white; border-radius: 12px; font-weight: 800; font-size: 22px;">C</div>
+            <h2 style="color: #1e293b; margin: 12px 0 4px; font-size: 20px;">CampusCircle Password Reset</h2>
+            <p style="color: #64748b; font-size: 13px; margin: 0;">Atria Institute of Technology • Account Security</p>
+          </div>
+
+          <p style="color: #334155; font-size: 14px; line-height: 1.5;">Hello <strong>${fullName}</strong>,</p>
+          <p style="color: #475569; font-size: 14px; line-height: 1.5;">
+            Use this 6-digit verification code to reset your CampusCircle password:
+          </p>
+
+          <div style="background: linear-gradient(135deg, #eef2ff 0%, #f5f3ff 100%); border: 2px dashed #818cf8; padding: 20px; border-radius: 14px; text-align: center; margin: 24px 0;">
+            <span style="font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #3730a3; font-family: monospace;">${otp}</span>
+          </div>
+
+          <p style="color: #64748b; font-size: 12px; line-height: 1.5;">
+            ⏰ This code expires in <strong>10 minutes</strong>. If you did not request a password reset, you can safely ignore this email.
+          </p>
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 20px 0;" />
+          <p style="color: #94a3b8; font-size: 11px; margin: 0; text-align: center;">
+            CampusCircle • Atria Institute of Technology, Bengaluru
+          </p>
+        </div>
+      `
+    });
+
+    let previewUrl = null;
+    if (deliveryMode === 'ethereal') {
+      previewUrl = nodemailer.getTestMessageUrl(info);
+      console.log(`🔗 [RESET EMAIL PREVIEW URL]: ${previewUrl}`);
+    }
+
+    return {
+      success: true,
+      messageId: info.messageId,
+      previewUrl,
+      mode: deliveryMode
+    };
+  } catch (err) {
+    console.error('[Email Service] Failed to deliver password reset email via SMTP:', err.message);
+    return {
+      success: true,
+      error: err.message,
+      mode: 'fallback'
     };
   }
 }
