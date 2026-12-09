@@ -97,51 +97,55 @@ export const DEFAULT_EXAM_SCHEDULE = {
 };
 
 /**
+ * Load (or seed) active exam schedule payload for a user's section.
+ */
+export async function fetchSchedulePayloadForUser(user) {
+  const dept = user?.department || 'Computer Science and Engineering';
+  const sem = user?.semester || 'V';
+  const sec = user?.section || 'C';
+  const studentBatch = user?.batch || 'B1';
+
+  let schedule = await db.findOne('examSchedules', {
+    department: dept,
+    semester: sem,
+    section: sec
+  });
+
+  if (!schedule) {
+    schedule = await db.insertOne('examSchedules', {
+      ...DEFAULT_EXAM_SCHEDULE,
+      department: dept,
+      semester: sem,
+      section: sec,
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const upcomingTheory = schedule.theoryIa
+    .filter((t) => t.examDate >= todayStr)
+    .sort((a, b) => a.examDate.localeCompare(b.examDate));
+
+  const nextTheory = upcomingTheory.length > 0 ? upcomingTheory[0] : schedule.theoryIa[0];
+  const myBatchLab = schedule.labIa.find((l) => l.batch === studentBatch) || schedule.labIa[0];
+
+  return {
+    schedule,
+    nextTheory,
+    myBatchLab,
+    studentBatch,
+    isCR: user?.role === 'cr',
+    isAdmin: user?.role === 'admin'
+  };
+}
+
+/**
  * Get active exam schedule for the student's section
  */
 export async function getExamSchedule(req, res) {
   try {
-    const dept = req.user?.department || 'Computer Science and Engineering';
-    const sem = req.user?.semester || 'V';
-    const sec = req.user?.section || 'C';
-    const studentBatch = req.user?.batch || 'B1';
-
-    let schedule = await db.findOne('examSchedules', {
-      department: dept,
-      semester: sem,
-      section: sec
-    });
-
-    if (!schedule) {
-      // Seed default schedule
-      schedule = await db.insertOne('examSchedules', {
-        ...DEFAULT_EXAM_SCHEDULE,
-        department: dept,
-        semester: sem,
-        section: sec,
-        createdAt: new Date().toISOString()
-      });
-    }
-
-    // Determine upcoming exam countdown
-    const todayStr = new Date().toISOString().split('T')[0];
-    const upcomingTheory = schedule.theoryIa
-      .filter(t => t.examDate >= todayStr)
-      .sort((a, b) => a.examDate.localeCompare(b.examDate));
-
-    const nextTheory = upcomingTheory.length > 0 ? upcomingTheory[0] : schedule.theoryIa[0];
-
-    // Filter lab IA for user batch
-    const myBatchLab = schedule.labIa.find(l => l.batch === studentBatch) || schedule.labIa[0];
-
-    res.json({
-      schedule,
-      nextTheory,
-      myBatchLab,
-      studentBatch,
-      isCR: req.user?.role === 'cr',
-      isAdmin: req.user?.role === 'admin'
-    });
+    const payload = await fetchSchedulePayloadForUser(req.user);
+    res.json(payload);
   } catch (err) {
     console.error('[ExamController] getExamSchedule error:', err);
     res.status(500).json({ message: 'Failed to retrieve exam schedule.' });

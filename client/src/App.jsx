@@ -43,8 +43,8 @@ function ProtectedRoute({ children }) {
 }
 
 function GuestPreviewRoute({ children }) {
-  const { loading, guestSessionReady } = useAuth();
-  if (loading || !guestSessionReady) return <LoadingScreen />;
+  const { loading } = useAuth();
+  if (loading) return <LoadingScreen />;
   return children;
 }
 

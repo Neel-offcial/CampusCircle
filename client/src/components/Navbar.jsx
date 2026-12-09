@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
@@ -23,9 +23,9 @@ import {
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import CRApplyModal from './CRApplyModal';
-import SuperAdminModal from './SuperAdminModal';
-import ExamScheduleModal from './ExamScheduleModal';
+const CRApplyModal = lazy(() => import('./CRApplyModal'));
+const SuperAdminModal = lazy(() => import('./SuperAdminModal'));
+const ExamScheduleModal = lazy(() => import('./ExamScheduleModal'));
 import {
   isPushSupported,
   registerServiceWorker,
@@ -882,28 +882,40 @@ export default function Navbar({ onOpenVerifyModal, searchQuery, setSearchQuery,
       </div>
 
       {/* Super Admin Modal */}
-      <SuperAdminModal
-        isOpen={showAdminModal}
-        onClose={() => setShowAdminModal(false)}
-        initialTab={adminModalTab}
-      />
+      {showAdminModal && (
+        <Suspense fallback={null}>
+          <SuperAdminModal
+            isOpen={showAdminModal}
+            onClose={() => setShowAdminModal(false)}
+            initialTab={adminModalTab}
+          />
+        </Suspense>
+      )}
 
       {/* CR Apply Modal */}
-      <CRApplyModal
-        isOpen={showCRModal}
-        onClose={() => setShowCRModal(false)}
-        user={user}
-        onApplied={() => {
-          if (user) user.crApplicationStatus = 'pending';
-        }}
-      />
+      {showCRModal && (
+        <Suspense fallback={null}>
+          <CRApplyModal
+            isOpen={showCRModal}
+            onClose={() => setShowCRModal(false)}
+            user={user}
+            onApplied={() => {
+              if (user) user.crApplicationStatus = 'pending';
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Exam & Lab IA Schedule Modal */}
-      <ExamScheduleModal
-        isOpen={showExamModal}
-        onClose={() => setShowExamModal(false)}
-        user={user}
-      />
+      {showExamModal && (
+        <Suspense fallback={null}>
+          <ExamScheduleModal
+            isOpen={showExamModal}
+            onClose={() => setShowExamModal(false)}
+            user={user}
+          />
+        </Suspense>
+      )}
     </header>
   );
 }

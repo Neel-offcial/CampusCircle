@@ -5,6 +5,19 @@ const AuthContext = createContext(null);
 
 const GUEST_TOKEN_KEY = 'campuscircle_guest_token';
 
+function readStoredGuestExpiresAt(token) {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64));
+    return typeof payload?.expiresAt === 'number' ? payload.expiresAt : null;
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('campuscircle_user');
@@ -14,12 +27,24 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(() => !(localStorage.getItem('campuscircle_token') && localStorage.getItem('campuscircle_user')));
   const [tourRunOpen, setTourRunOpen] = useState(false);
 
+  const initialGuestExp = !localStorage.getItem('campuscircle_token')
+    ? readStoredGuestExpiresAt(localStorage.getItem(GUEST_TOKEN_KEY))
+    : null;
+
   // Server-backed 15-second guest preview state
-  const [guestExpiresAt, setGuestExpiresAt] = useState(null);
-  const [guestRemainingSeconds, setGuestRemainingSeconds] = useState(15);
-  const [guestExpired, setGuestExpired] = useState(false);
-  const [guestSessionReady, setGuestSessionReady] = useState(() => Boolean(localStorage.getItem('campuscircle_token')));
-  const [authGateOpen, setAuthGateOpen] = useState(false);
+  const [guestExpiresAt, setGuestExpiresAt] = useState(initialGuestExp);
+  const [guestRemainingSeconds, setGuestRemainingSeconds] = useState(() =>
+    initialGuestExp ? Math.max(0, Math.ceil((initialGuestExp - Date.now()) / 1000)) : 15
+  );
+  const [guestExpired, setGuestExpired] = useState(() =>
+    Boolean(initialGuestExp && Date.now() >= initialGuestExp)
+  );
+  const [guestSessionReady, setGuestSessionReady] = useState(() =>
+    Boolean(localStorage.getItem('campuscircle_token') || initialGuestExp)
+  );
+  const [authGateOpen, setAuthGateOpen] = useState(() =>
+    Boolean(!localStorage.getItem('campuscircle_token') && initialGuestExp && Date.now() >= initialGuestExp)
+  );
   const [authGateReason, setAuthGateReason] = useState('');
 
   useEffect(() => {
@@ -162,6 +187,12 @@ export function AuthProvider({ children }) {
     setUser(null);
     localStorage.removeItem('campuscircle_token');
     localStorage.removeItem('campuscircle_user');
+    try {
+      sessionStorage.removeItem('campuscircle_cache_feed_v1');
+      sessionStorage.removeItem('campuscircle_cache_dashboard_v1');
+    } catch {
+      // ignore storage errors
+    }
   };
 
   const requireAuthForAction = (reason = 'Sign in or register to interact with CampusCircle.') => {

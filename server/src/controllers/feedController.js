@@ -1,6 +1,7 @@
 import { db } from '../db/db.js';
 import { generateAnonymousTag } from '../utils/crypto.js';
 import { isObjectStorageEnabled, deleteFromObjectStorage } from '../services/storageService.js';
+import { fetchSchedulePayloadForUser } from './examController.js';
 
 // Random Offcampuz-style pseudonymous persona handles
 const PERSONA_NAMES = [
@@ -34,45 +35,51 @@ function isStoryExpired(pulse, nowMs = Date.now()) {
   return Number.isNaN(created) || nowMs - created >= STORY_TTL_MS;
 }
 
+async function fetchActivePulsesRaw() {
+  const allPulses = await db.find('pulses', {}, { sort: { createdAt: -1 } });
+  const nowMs = Date.now();
+  const expiredIds = [];
+  const activePulses = [];
+
+  for (const p of allPulses) {
+    if (isStoryExpired(p, nowMs)) {
+      expiredIds.push(p._id);
+    } else {
+      activePulses.push(p);
+    }
+  }
+
+  if (expiredIds.length > 0) {
+    Promise.all(expiredIds.map((id) => db.deleteById('pulses', id).catch(() => {}))).catch(() => {});
+  }
+
+  activePulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return activePulses;
+}
+
+function enrichPulsesWithUsers(activePulses, usersMap) {
+  return activePulses.map((p) => {
+    const author = p.creatorId ? usersMap.get(p.creatorId) : null;
+    if (author) {
+      return {
+        ...p,
+        creatorUsername: author.username,
+        creatorAlias: author.username,
+        creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
+      };
+    }
+    return p;
+  });
+}
+
 // -------------------------------------------------------------
 // CAMPUS PULSES (Stories / Blinks — automatically removed after 24 hours)
 // -------------------------------------------------------------
 export async function getPulses(req, res) {
   try {
-    const allPulses = await db.find('pulses');
-    const nowMs = Date.now();
-    const expiredIds = [];
-    const activePulses = [];
-
-    for (const p of allPulses) {
-      if (isStoryExpired(p, nowMs)) {
-        expiredIds.push(p._id);
-      } else {
-        activePulses.push(p);
-      }
-    }
-
-    if (expiredIds.length > 0) {
-      Promise.all(expiredIds.map((id) => db.deleteById('pulses', id).catch(() => {}))).catch(() => {});
-    }
-
-    activePulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-
+    const activePulses = await fetchActivePulsesRaw();
     const usersMap = await loadUsersMap(activePulses.map((p) => p.creatorId));
-    const enriched = activePulses.map((p) => {
-      const author = p.creatorId ? usersMap.get(p.creatorId) : null;
-      if (author) {
-        return {
-          ...p,
-          creatorUsername: author.username,
-          creatorAlias: author.username,
-          creatorAvatar: author.avatarUrl || p.creatorAvatar || ''
-        };
-      }
-      return p;
-    });
-
-    res.json({ pulses: enriched });
+    res.json({ pulses: enrichPulsesWithUsers(activePulses, usersMap) });
   } catch (err) {
     console.error('[Feed] Get pulses error:', err);
     res.status(500).json({ message: 'Failed to fetch campus pulses.' });
@@ -203,38 +210,41 @@ export async function createEvent(req, res) {
   }
 }
 
+async function fetchEnrichedEvents(user) {
+  const [events, rsvps] = await Promise.all([
+    db.find('events', {}, { sort: { createdAt: -1 } }),
+    user?._id ? db.find('eventRsvps', { userId: user._id }) : Promise.resolve([])
+  ]);
+
+  const groupIds = [...new Set(events.map((e) => e.groupId).filter(Boolean))];
+  const groups = groupIds.length > 0 ? await db.find('groups', { _id: { $in: groupIds } }) : [];
+  const groupMap = new Map(groups.map((g) => [g._id, g]));
+  const rsvpMap = new Map((rsvps || []).map((r) => [r.eventId, r.status]));
+
+  events.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+  return events.map((evt) => {
+    const club = evt.groupId ? groupMap.get(evt.groupId) : null;
+    const hasValidClub = Boolean(club);
+    const organizerName = hasValidClub
+      ? club.name
+      : evt.creatorName || (evt.groupName && evt.groupName !== 'Campus Club' ? evt.groupName : null) || evt.organizer || 'Campus Student';
+    return {
+      ...evt,
+      groupName: hasValidClub ? club.name : null,
+      organizerType: hasValidClub ? 'club' : 'individual',
+      organizerName,
+      userRsvp: rsvpMap.get(evt._id) || null
+    };
+  });
+}
+
 // -------------------------------------------------------------
 // CAMPUS EVENTS & FESTS (Offcampuz Style)
 // -------------------------------------------------------------
 export async function getEvents(req, res) {
   try {
-    const [events, rsvps] = await Promise.all([
-      db.find('events'),
-      req.user?._id ? db.find('eventRsvps', { userId: req.user._id }) : Promise.resolve([])
-    ]);
-
-    const groupIds = [...new Set(events.map((e) => e.groupId).filter(Boolean))];
-    const groups = groupIds.length > 0 ? await db.find('groups', { _id: { $in: groupIds } }) : [];
-    const groupMap = new Map(groups.map((g) => [g._id, g]));
-    const rsvpMap = new Map((rsvps || []).map((r) => [r.eventId, r.status]));
-
-    events.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-
-    const enriched = events.map((evt) => {
-      const club = evt.groupId ? groupMap.get(evt.groupId) : null;
-      const hasValidClub = Boolean(club);
-      const organizerName = hasValidClub
-        ? club.name
-        : evt.creatorName || (evt.groupName && evt.groupName !== 'Campus Club' ? evt.groupName : null) || evt.organizer || 'Campus Student';
-      return {
-        ...evt,
-        groupName: hasValidClub ? club.name : null,
-        organizerType: hasValidClub ? 'club' : 'individual',
-        organizerName,
-        userRsvp: rsvpMap.get(evt._id) || null
-      };
-    });
-
+    const enriched = await fetchEnrichedEvents(req.user);
     res.json({ events: enriched });
   } catch (err) {
     console.error('[Feed] Get events error:', err);
@@ -326,73 +336,135 @@ export async function rsvpEvent(req, res) {
   }
 }
 
+async function fetchFilteredFeedPostsRaw({ category = 'all', sort = 'recent', limit = 30 }) {
+  const safeLimit = Math.min(Number(limit) || 30, 100);
+  const canDbSlice = (!category || category === 'all') && sort !== 'top';
+
+  let posts = canDbSlice
+    ? await db.find('feedPosts', {}, { sort: { createdAt: -1 }, limit: safeLimit })
+    : await db.find('feedPosts');
+
+  if (category && category !== 'all') {
+    posts = posts.filter((p) => p.category?.toLowerCase() === category.toLowerCase());
+  }
+
+  if (sort === 'top') {
+    posts.sort((a, b) => (b.score || 0) - (a.score || 0));
+  } else {
+    posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  return posts.slice(0, safeLimit);
+}
+
+function collectPostUserIds(posts) {
+  const ids = [];
+  for (const p of posts) {
+    if (p.creatorId) ids.push(p.creatorId);
+    for (const c of p.comments || []) {
+      if (c.authorId) ids.push(c.authorId);
+    }
+  }
+  return ids;
+}
+
+function enrichPostsWithUsers(posts, usersMap, req) {
+  const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
+  return posts.map((p) => {
+    const author = p.creatorId ? usersMap.get(p.creatorId) : null;
+    const resolvedComments = (p.comments || []).map((c) => {
+      if (c.authorId) {
+        const commentUser = usersMap.get(c.authorId);
+        if (commentUser) {
+          return { ...c, authorAlias: commentUser.username };
+        }
+      }
+      return c;
+    });
+    const { voters, poll, ...safePost } = p;
+    const safePoll = poll
+      ? {
+          ...poll,
+          ...(req.isGuest ? { voters: undefined } : {})
+        }
+      : null;
+
+    return {
+      ...safePost,
+      ...(req.isGuest ? {} : { voters }),
+      poll: safePoll,
+      creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
+      creatorAlias: author?.username || p.creatorAlias,
+      creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
+      comments: resolvedComments,
+      userVote: req.user?._id ? p.voters?.[userId] || 0 : 0,
+      userVotedOption: req.user?._id ? p.poll?.voters?.[userId] || null : null
+    };
+  });
+}
+
 // -------------------------------------------------------------
 // NEWSFEED POSTS & POLLS
 // -------------------------------------------------------------
 export async function getFeedPosts(req, res) {
   try {
     const category = req.query.category || 'all';
-    const userId = req.user?._id || req.user?.id || req.user?.username || 'anonymous_user';
-    let posts = await db.find('feedPosts');
-
-    if (category && category !== 'all') {
-      posts = posts.filter(p => p.category?.toLowerCase() === category.toLowerCase());
-    }
-
-    if (req.query.sort === 'top') {
-      posts.sort((a, b) => (b.score || 0) - (a.score || 0));
-    } else {
-      posts.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    }
-
-    const limit = Math.min(Number(req.query.limit) || 30, 100);
-    posts = posts.slice(0, limit);
-
-    const allUserIds = [];
-    for (const p of posts) {
-      if (p.creatorId) allUserIds.push(p.creatorId);
-      for (const c of p.comments || []) {
-        if (c.authorId) allUserIds.push(c.authorId);
-      }
-    }
-    const usersMap = await loadUsersMap(allUserIds);
-
-    const enriched = posts.map((p) => {
-      const author = p.creatorId ? usersMap.get(p.creatorId) : null;
-      const resolvedComments = (p.comments || []).map((c) => {
-        if (c.authorId) {
-          const commentUser = usersMap.get(c.authorId);
-          if (commentUser) {
-            return { ...c, authorAlias: commentUser.username };
-          }
-        }
-        return c;
-      });
-      const { voters, poll, ...safePost } = p;
-      const safePoll = poll
-        ? {
-            ...poll,
-            ...(req.isGuest ? { voters: undefined } : {})
-          }
-        : null;
-
-      return {
-        ...safePost,
-        ...(req.isGuest ? {} : { voters }),
-        poll: safePoll,
-        creatorUsername: author?.username || p.creatorUsername || p.creatorAlias,
-        creatorAlias: author?.username || p.creatorAlias,
-        creatorAvatar: author?.avatarUrl || p.creatorAvatar || '',
-        comments: resolvedComments,
-        userVote: req.user?._id ? p.voters?.[userId] || 0 : 0,
-        userVotedOption: req.user?._id ? p.poll?.voters?.[userId] || null : null
-      };
-    });
-
-    res.json({ posts: enriched });
+    const sort = req.query.sort || 'recent';
+    const limit = req.query.limit || 30;
+    const posts = await fetchFilteredFeedPostsRaw({ category, sort, limit });
+    const usersMap = await loadUsersMap(collectPostUserIds(posts));
+    res.json({ posts: enrichPostsWithUsers(posts, usersMap, req) });
   } catch (err) {
     console.error('[Feed] Get posts error:', err);
     res.status(500).json({ message: 'Failed to load newsfeed posts.' });
+  }
+}
+
+// Single-roundtrip bootstrap for Campus Pulse (stories + feed posts)
+export async function getFeedBootstrap(req, res) {
+  try {
+    const category = req.query.category || 'all';
+    const sort = req.query.sort || 'recent';
+    const limit = req.query.limit || 30;
+
+    const [activePulses, posts] = await Promise.all([
+      fetchActivePulsesRaw(),
+      fetchFilteredFeedPostsRaw({ category, sort, limit })
+    ]);
+
+    const combinedUserIds = [
+      ...activePulses.map((p) => p.creatorId),
+      ...collectPostUserIds(posts)
+    ];
+    const usersMap = await loadUsersMap(combinedUserIds);
+
+    res.json({
+      pulses: enrichPulsesWithUsers(activePulses, usersMap),
+      posts: enrichPostsWithUsers(posts, usersMap, req)
+    });
+  } catch (err) {
+    console.error('[Feed] Bootstrap error:', err);
+    res.status(500).json({ message: 'Failed to load campus feed.' });
+  }
+}
+
+// Single-roundtrip bootstrap for My Tab Dashboard (events + featured marketplace + IA schedule)
+export async function getDashboardBootstrap(req, res) {
+  try {
+    const [events, listings, examData] = await Promise.all([
+      fetchEnrichedEvents(req.user),
+      db.find('marketplaceListings', {}, { sort: { createdAt: -1 }, limit: 4 }),
+      req.user ? fetchSchedulePayloadForUser(req.user).catch(() => null) : Promise.resolve(null)
+    ]);
+
+    res.json({
+      events,
+      featuredListings: listings.slice(0, 4),
+      schedule: examData?.schedule || null
+    });
+  } catch (err) {
+    console.error('[Feed] Dashboard bootstrap error:', err);
+    res.status(500).json({ message: 'Failed to load dashboard data.' });
   }
 }
 

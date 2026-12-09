@@ -2,6 +2,7 @@ import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
+import compression from 'compression';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
@@ -9,7 +10,6 @@ import fs from 'fs';
 import { CONFIG } from './config/index.js';
 import { db } from './db/db.js';
 import { setupSocket } from './socket/index.js';
-import { seedDatabase } from './seed.js';
 
 // Route imports
 import authRoutes from './routes/authRoutes.js';
@@ -118,6 +118,7 @@ app.use((req, res, next) => {
 });
 
 // Middleware
+app.use(compression());
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
@@ -139,7 +140,7 @@ app.use('/uploads', (req, res, next) => {
 });
 
 // Static upload previews (fallback to Neon Object Storage when file is not on local disk)
-app.use('/uploads', express.static(CONFIG.UPLOAD_DIR));
+app.use('/uploads', express.static(CONFIG.UPLOAD_DIR, { maxAge: '1d' }));
 app.get('/uploads/:filename', (req, res, next) => {
   if (isObjectStorageEnabled()) {
     return res.redirect(getPublicObjectUrl(req.params.filename));
@@ -195,20 +196,24 @@ app.use((err, req, res, next) => {
 // Serve compiled React frontend in production
 const clientDist = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDist)) {
-  app.use(express.static(clientDist));
+  app.use(
+    '/assets',
+    express.static(path.join(clientDist, 'assets'), { maxAge: '365d', immutable: true })
+  );
+  app.use(express.static(clientDist, { maxAge: '1h' }));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/uploads') || req.path.startsWith('/socket.io') || req.path.startsWith('/share')) {
       return next();
     }
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
 
-// Initialize database, seed sample data if fresh, then start Server
+// Initialize database then start Server
 async function startServer() {
   try {
     await db.init();
-    await seedDatabase();
 
     server.listen(CONFIG.PORT, () => {
       console.log(`======================================================`);

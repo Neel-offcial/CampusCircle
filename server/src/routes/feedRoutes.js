@@ -1,5 +1,7 @@
 import express from 'express';
 import {
+  getFeedBootstrap,
+  getDashboardBootstrap,
   getPulses,
   createPulse,
   reactPulse,
@@ -18,6 +20,10 @@ import { authenticate, authenticateReadPreview, requireVerified } from '../middl
 import { upload } from '../middleware/upload.js';
 
 const router = express.Router();
+
+// Combined single-roundtrip Home & Dashboard bootstraps
+router.get('/bootstrap', authenticateReadPreview, getFeedBootstrap);
+router.get('/dashboard', authenticateReadPreview, getDashboardBootstrap);
 
 // Campus Pulses (Stories / Blinks)
 router.get('/pulses', authenticateReadPreview, getPulses);

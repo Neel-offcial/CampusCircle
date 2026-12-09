@@ -217,12 +217,45 @@ class AsyncPostgresDatabase {
     this.pool = null;
     this.isPostgres = Boolean(process.env.DATABASE_URL);
     this.initialized = false;
+    this.initPromise = null;
     this.ensuredTables = new Set();
+    this.userByIdCache = new Map();
+    this.USER_CACHE_TTL_MS = 45000;
 
     if (!this.isPostgres) {
       this.loadLocalJson();
       this.initialized = true;
     }
+  }
+
+  getCachedUser(id) {
+    if (!id) return null;
+    const entry = this.userByIdCache.get(String(id));
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+      this.userByIdCache.delete(String(id));
+      return null;
+    }
+    return JSON.parse(JSON.stringify(entry.doc));
+  }
+
+  setCachedUser(doc) {
+    if (!doc?._id) return;
+    if (this.userByIdCache.size > 2000) {
+      this.userByIdCache.clear();
+    }
+    this.userByIdCache.set(String(doc._id), {
+      doc: JSON.parse(JSON.stringify(doc)),
+      expiresAt: Date.now() + this.USER_CACHE_TTL_MS
+    });
+  }
+
+  invalidateUserCache(id) {
+    if (!id) {
+      this.userByIdCache.clear();
+      return;
+    }
+    this.userByIdCache.delete(String(id));
   }
 
   loadLocalJson() {
@@ -306,26 +339,52 @@ class AsyncPostgresDatabase {
     }
 
     if (this.initialized && this.pool) return;
+    if (this.initPromise) return this.initPromise;
 
-    const connStr = process.env.DATABASE_URL;
-    const isLocalHost = connStr.includes('localhost') || connStr.includes('127.0.0.1');
+    this.initPromise = (async () => {
+      const connStr = process.env.DATABASE_URL;
+      const isLocalHost = connStr.includes('localhost') || connStr.includes('127.0.0.1');
 
-    this.pool = new Pool({
-      connectionString: connStr,
-      ssl: isLocalHost ? false : { rejectUnauthorized: false },
-      max: 10,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 15000
-    });
+      this.pool = new Pool({
+        connectionString: connStr,
+        ssl: isLocalHost ? false : { rejectUnauthorized: false },
+        max: 15,
+        idleTimeoutMillis: 60000,
+        connectionTimeoutMillis: 15000,
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 10000
+      });
 
-    for (const tableName of Object.values(COLLECTION_TABLES)) {
-      await this.ensureTable(tableName);
+      const allTables = Object.values(COLLECTION_TABLES);
+      const existingRes = await this.pool.query(
+        `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
+      );
+      const existingSet = new Set(existingRes.rows.map((r) => r.tablename));
+
+      const missingTables = [];
+      for (const tableName of allTables) {
+        if (existingSet.has(tableName)) {
+          this.ensuredTables.add(tableName);
+        } else {
+          missingTables.push(tableName);
+        }
+      }
+
+      if (missingTables.length > 0) {
+        await Promise.all(missingTables.map((t) => this.ensureTable(t)));
+      }
+
+      this.initialized = true;
+      console.log(
+        `🐘 Connected to Neon PostgreSQL (direct awaited SQL across ${Object.keys(COLLECTION_TABLES).length} indexed tables)`
+      );
+    })();
+
+    try {
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
     }
-
-    this.initialized = true;
-    console.log(
-      `🐘 Connected to Neon PostgreSQL (direct awaited SQL across ${Object.keys(COLLECTION_TABLES).length} indexed tables)`
-    );
   }
 
   async flush() {
@@ -436,7 +495,31 @@ class AsyncPostgresDatabase {
 
   async findById(collectionName, id) {
     if (!id) return null;
-    return this.findOne(collectionName, { _id: id });
+    if (collectionName === 'users') {
+      const cached = this.getCachedUser(id);
+      if (cached) return cached;
+    }
+
+    if (this.isPostgres) {
+      if (!this.initialized) await this.init();
+      const tableName = getTableName(collectionName);
+      await this.ensureTable(tableName);
+      const res = await this.pool.query(
+        `SELECT data FROM "${tableName}" WHERE id = $1 LIMIT 1`,
+        [String(id)]
+      );
+      const doc = res.rows[0]?.data || null;
+      if (collectionName === 'users' && doc) {
+        this.setCachedUser(doc);
+      }
+      return doc ? JSON.parse(JSON.stringify(doc)) : null;
+    }
+
+    const doc = await this.findOne(collectionName, { _id: id });
+    if (collectionName === 'users' && doc) {
+      this.setCachedUser(doc);
+    }
+    return doc;
   }
 
   async insertOne(collectionName, item) {
@@ -459,12 +542,14 @@ class AsyncPostgresDatabase {
          ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
         [doc._id, JSON.stringify(doc), doc.createdAt || now, doc.updatedAt || now]
       );
+      if (collectionName === 'users') this.setCachedUser(doc);
       return JSON.parse(JSON.stringify(doc));
     }
 
     const col = this.getCollection(collectionName);
     col.push(doc);
     this.saveLocalJson();
+    if (collectionName === 'users') this.setCachedUser(doc);
     return JSON.parse(JSON.stringify(doc));
   }
 
@@ -532,6 +617,7 @@ class AsyncPostgresDatabase {
         [JSON.stringify(updated), updatedAt, current._id]
       );
 
+      if (collectionName === 'users') this.setCachedUser(updated);
       return JSON.parse(JSON.stringify(updated));
     }
 
@@ -548,6 +634,7 @@ class AsyncPostgresDatabase {
     };
     col[idx] = updated;
     this.saveLocalJson();
+    if (collectionName === 'users') this.setCachedUser(updated);
     return JSON.parse(JSON.stringify(updated));
   }
 
@@ -565,14 +652,19 @@ class AsyncPostgresDatabase {
       const { whereSql, params } = buildWhereClause(filter);
       const sql = `DELETE FROM "${tableName}" WHERE id IN (SELECT id FROM "${tableName}" ${whereSql} LIMIT 1)`;
       const res = await this.pool.query(sql, params);
+      if (collectionName === 'users') {
+        this.invalidateUserCache(filter._id);
+      }
       return res.rowCount > 0;
     }
 
     const col = this.getCollection(collectionName);
     const idx = col.findIndex((item) => this.matchesFilter(item, filter));
     if (idx === -1) return false;
+    const removed = col[idx];
     col.splice(idx, 1);
     this.saveLocalJson();
+    if (collectionName === 'users') this.invalidateUserCache(removed?._id);
     return true;
   }
 
@@ -590,6 +682,7 @@ class AsyncPostgresDatabase {
       const { whereSql, params } = buildWhereClause(filter);
       const sql = `DELETE FROM "${tableName}" ${whereSql}`;
       const res = await this.pool.query(sql, params);
+      if (collectionName === 'users') this.invalidateUserCache(null);
       return res.rowCount || 0;
     }
 
@@ -597,6 +690,7 @@ class AsyncPostgresDatabase {
     const initialLen = col.length;
     this.data[collectionName] = col.filter((item) => !this.matchesFilter(item, filter));
     this.saveLocalJson();
+    if (collectionName === 'users') this.invalidateUserCache(null);
     return initialLen - this.data[collectionName].length;
   }
 

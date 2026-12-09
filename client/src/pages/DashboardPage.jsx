@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Calendar,
@@ -18,17 +18,28 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import api, { resolveAssetUrl } from '../services/api';
-import SuperAdminModal from '../components/SuperAdminModal';
 import ShareSheetModal from '../components/ShareSheetModal';
 
+const SuperAdminModal = lazy(() => import('../components/SuperAdminModal'));
+
 export default function DashboardPage() {
-  const { user, isAuthenticated, requireAuthForAction, openAuthModal } = useAuth();
+  const { user, isAuthenticated, guestSessionReady, requireAuthForAction, openAuthModal } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const focusedEventId = searchParams.get('event');
   const [showAdminModal, setShowAdminModal] = useState(false);
 
+  const initialCachedDash = (() => {
+    if (!isAuthenticated) return null;
+    try {
+      const raw = sessionStorage.getItem('campuscircle_cache_dashboard_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   // Happening on Campus State + Horizontal Swipe State
-  const [events, setEvents] = useState([]);
+  const [events, setEvents] = useState(() => initialCachedDash?.events || []);
   const [currentEventIdx, setCurrentEventIdx] = useState(0);
   const [isEventHovered, setIsEventHovered] = useState(false);
   const [selectedEventModal, setSelectedEventModal] = useState(null);
@@ -39,11 +50,11 @@ export default function DashboardPage() {
   const wheelLockRef = useRef(0);
 
   // Compact Upcoming IA State
-  const [examSchedule, setExamSchedule] = useState(null);
+  const [examSchedule, setExamSchedule] = useState(() => initialCachedDash?.schedule || null);
   const [expandedIaId, setExpandedIaId] = useState(null);
 
   // Marketplace Banner Previews
-  const [featuredListings, setFeaturedListings] = useState([]);
+  const [featuredListings, setFeaturedListings] = useState(() => initialCachedDash?.featuredListings || []);
 
   const userBatch = user?.batch || 'B1';
   const isAdmin =
@@ -153,21 +164,32 @@ export default function DashboardPage() {
   })();
 
   useEffect(() => {
-    // Publicly previewable feeds (protected writes & expiry enforced on server)
-    api.get('/feed/events')
-      .then((res) => setEvents(res.data.events || []))
+    if (!isAuthenticated && !guestSessionReady) return;
+    api.get('/feed/dashboard')
+      .then((res) => {
+        const nextEvents = res.data.events || [];
+        const nextFeatured = (res.data.featuredListings || []).slice(0, 4);
+        const nextSchedule = res.data.schedule || null;
+        setEvents(nextEvents);
+        setFeaturedListings(nextFeatured);
+        if (nextSchedule) setExamSchedule(nextSchedule);
+        if (isAuthenticated) {
+          try {
+            sessionStorage.setItem(
+              'campuscircle_cache_dashboard_v1',
+              JSON.stringify({
+                events: nextEvents,
+                featuredListings: nextFeatured,
+                schedule: nextSchedule
+              })
+            );
+          } catch {
+            // ignore storage errors
+          }
+        }
+      })
       .catch(() => {});
-
-    api.get('/marketplace/listings?sort=popular')
-      .then((res) => setFeaturedListings((res.data.listings || []).slice(0, 4)))
-      .catch(() => {});
-
-    if (isAuthenticated) {
-      api.get('/exams/schedule')
-        .then((res) => setExamSchedule(res.data.schedule || null))
-        .catch(() => {});
-    }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, guestSessionReady]);
 
   useEffect(() => {
     if (!focusedEventId || events.length === 0) return;
@@ -805,11 +827,13 @@ export default function DashboardPage() {
       )}
 
       {/* Super Admin Modal */}
-      {isAdmin && (
-        <SuperAdminModal
-          isOpen={showAdminModal}
-          onClose={() => setShowAdminModal(false)}
-        />
+      {isAdmin && showAdminModal && (
+        <Suspense fallback={null}>
+          <SuperAdminModal
+            isOpen={showAdminModal}
+            onClose={() => setShowAdminModal(false)}
+          />
+        </Suspense>
       )}
 
       {/* Event Invite Share Sheet */}

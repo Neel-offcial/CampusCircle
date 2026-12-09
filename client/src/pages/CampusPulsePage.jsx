@@ -29,14 +29,24 @@ import ShareSheetModal from '../components/ShareSheetModal';
 import FeatureHint from '../components/FeatureHint';
 
 export default function CampusPulsePage() {
-  const { user, isVerified, isAuthenticated, requireAuthForAction } = useAuth();
+  const { user, isVerified, isAuthenticated, guestSessionReady, requireAuthForAction } = useAuth();
   const [searchParams] = useSearchParams();
   const focusedPostId = searchParams.get('post');
 
+  const initialCachedFeed = (() => {
+    if (!isAuthenticated) return null;
+    try {
+      const raw = sessionStorage.getItem('campuscircle_cache_feed_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   // State
-  const [pulses, setPulses] = useState([]);
-  const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [pulses, setPulses] = useState(() => initialCachedFeed?.pulses || []);
+  const [posts, setPosts] = useState(() => initialCachedFeed?.posts || []);
+  const [loading, setLoading] = useState(() => !initialCachedFeed);
   const [savedPostIds, setSavedPostIds] = useState(new Set());
   const [sharePostModal, setSharePostModal] = useState(null);
   const [openMenuPostId, setOpenMenuPostId] = useState(null);
@@ -88,15 +98,26 @@ export default function CampusPulsePage() {
   const pulseImageInputRef = useRef(null);
   const lastLoadedProfileKeyRef = useRef('');
 
-  // Load Feed Data
+  // Load Feed Data in single bootstrap request
   const loadPulseData = async () => {
     try {
-      const [pulsesRes, postsRes] = await Promise.all([
-        api.get('/feed/pulses'),
-        api.get(`/feed/posts?category=${selectedCategory}&sort=${sortBy}`)
-      ]);
-      setPulses(pulsesRes.data.pulses || []);
-      setPosts(postsRes.data.posts || []);
+      const res = await api.get(
+        `/feed/bootstrap?category=${encodeURIComponent(selectedCategory)}&sort=${encodeURIComponent(sortBy)}`
+      );
+      const nextPulses = res.data.pulses || [];
+      const nextPosts = res.data.posts || [];
+      setPulses(nextPulses);
+      setPosts(nextPosts);
+      if (isAuthenticated && selectedCategory === 'all' && sortBy === 'recent') {
+        try {
+          sessionStorage.setItem(
+            'campuscircle_cache_feed_v1',
+            JSON.stringify({ pulses: nextPulses, posts: nextPosts })
+          );
+        } catch {
+          // ignore cache write errors
+        }
+      }
     } catch (err) {
       console.error('[CampusPulse] Load error:', err);
     } finally {
@@ -105,9 +126,10 @@ export default function CampusPulsePage() {
   };
 
   useEffect(() => {
+    if (!isAuthenticated && !guestSessionReady) return;
     lastLoadedProfileKeyRef.current = `${user?.username || ''}|${user?.avatarUrl || ''}`;
     loadPulseData();
-  }, [selectedCategory, sortBy, isAuthenticated]);
+  }, [selectedCategory, sortBy, isAuthenticated, guestSessionReady]);
 
   useEffect(() => {
     if (!focusedPostId || loading || posts.length === 0) return;
@@ -492,12 +514,16 @@ export default function CampusPulsePage() {
                       <img
                         src={resolveAssetUrl(pulse.imageUrl)}
                         alt={pulse.creatorAlias}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full rounded-[11px] object-cover"
                       />
                     ) : pulse.creatorAvatar ? (
                       <img
                         src={pulse.creatorAvatar}
                         alt={pulse.creatorAlias}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full rounded-[11px] object-cover"
                       />
                     ) : (
@@ -805,6 +831,8 @@ export default function CampusPulsePage() {
                     <img
                       src={resolveAssetUrl(post.imageUrl)}
                       alt="Post attachment"
+                      loading="lazy"
+                      decoding="async"
                       onError={() =>
                         setBrokenImages((prev) => {
                           const next = new Set(prev);
