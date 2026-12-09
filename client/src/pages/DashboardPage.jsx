@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api, { resolveAssetUrl } from '../services/api';
 import ShareSheetModal from '../components/ShareSheetModal';
+import { DashboardBannerSkeleton } from '../components/SkeletonCards';
 
 const SuperAdminModal = lazy(() => import('../components/SuperAdminModal'));
 
@@ -55,6 +56,7 @@ export default function DashboardPage() {
 
   // Marketplace Banner Previews
   const [featuredListings, setFeaturedListings] = useState(() => initialCachedDash?.featuredListings || []);
+  const [loadingDashboard, setLoadingDashboard] = useState(() => !initialCachedDash);
 
   const userBatch = user?.batch || 'B1';
   const isAdmin =
@@ -188,7 +190,8 @@ export default function DashboardPage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoadingDashboard(false));
   }, [isAuthenticated, guestSessionReady]);
 
   useEffect(() => {
@@ -322,7 +325,9 @@ export default function DashboardPage() {
       {/* ============================================================== */}
       {/* 1. HAPPENING ON CAMPUS (MOVED FROM HOME TAB)                   */}
       {/* ============================================================== */}
-      {activeEvent && (
+      {loadingDashboard && !activeEvent ? (
+        <DashboardBannerSkeleton />
+      ) : activeEvent ? (
         <div
           data-tour="events-section"
           onMouseEnter={() => setIsEventHovered(true)}
@@ -506,7 +511,7 @@ export default function DashboardPage() {
             ))}
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* ============================================================== */}
       {/* 2 & 3. ACADEMIC IA + MY GROUPS (AUTHENTICATED ONLY)            */}

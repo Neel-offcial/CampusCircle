@@ -28,6 +28,7 @@ import {
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
+import { MarketplaceSkeleton } from '../components/SkeletonCards';
 
 export default function MarketplacePage() {
   const { user, isAuthenticated, requireAuthForAction } = useAuth();
@@ -289,7 +290,7 @@ export default function MarketplacePage() {
 
       {/* MARKETPLACE LISTINGS GRID */}
       {loading ? (
-        <div className="text-center py-12 text-xs text-slate-400">Loading marketplace listings...</div>
+        <MarketplaceSkeleton count={6} />
       ) : listings.length === 0 ? (
         <div className="text-center py-12 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-400">
           No listings found in this category. Be the first to post a project, record service, or lab kit!

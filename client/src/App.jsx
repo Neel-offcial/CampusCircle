@@ -6,6 +6,7 @@ import Layout from './components/Layout';
 import MandatoryAuthModal from './components/MandatoryAuthModal';
 import InstallAppBanner from './components/InstallAppBanner';
 import OnboardingOverlay from './components/OnboardingOverlay';
+import StickerSnakeLoader from './components/StickerSnakeLoader';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
@@ -24,11 +25,7 @@ const MarketplacePage = lazy(() => import('./pages/MarketplacePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 
 function LoadingScreen() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-xs text-slate-400">
-      Loading CampusCircle...
-    </div>
-  );
+  return <StickerSnakeLoader fullScreen />;
 }
 
 function ProtectedRoute({ children }) {

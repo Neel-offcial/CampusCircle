@@ -27,6 +27,7 @@ import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
 import FeatureHint from '../components/FeatureHint';
+import { FeedPostSkeleton } from '../components/SkeletonCards';
 
 export default function CampusPulsePage() {
   const { user, isVerified, isAuthenticated, guestSessionReady, requireAuthForAction } = useAuth();
@@ -674,7 +675,7 @@ export default function CampusPulsePage() {
       {/* 4. INSTAGRAM FEED STREAM                                       */}
       {/* ============================================================== */}
       {loading ? (
-        <div className="text-center py-16 text-xs text-slate-400">Loading feed...</div>
+        <FeedPostSkeleton count={3} />
       ) : posts.length === 0 ? (
         <div className="text-center py-14 px-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-xs text-slate-400 space-y-2">
           <p className="font-bold text-slate-700 dark:text-slate-300 text-sm">No posts yet in this category</p>

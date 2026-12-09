@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { ConfessionsSkeleton } from '../components/SkeletonCards';
 
 export default function ConfessionsPage() {
   const { isVerified } = useAuth();
@@ -582,7 +583,7 @@ export default function ConfessionsPage() {
 
       {/* Confessions Stream */}
       {loading ? (
-        <div className="text-center py-12 text-xs text-slate-400">Loading confessions...</div>
+        <ConfessionsSkeleton count={3} />
       ) : confessions.length === 0 ? (
         <div className="text-center py-12 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-400">
           No confessions posted yet. Be the first to post anonymously!
