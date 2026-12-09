@@ -22,16 +22,44 @@ async function loadUsersMap(userIds = []) {
   return new Map(users.map((u) => [u._id, u]));
 }
 
+const STORY_TTL_MS = 24 * 60 * 60 * 1000;
+
+function isStoryExpired(pulse, nowMs = Date.now()) {
+  if (!pulse) return true;
+  if (pulse.expiresAt) {
+    const exp = new Date(pulse.expiresAt).getTime();
+    if (!Number.isNaN(exp)) return nowMs >= exp;
+  }
+  const created = new Date(pulse.createdAt || 0).getTime();
+  return Number.isNaN(created) || nowMs - created >= STORY_TTL_MS;
+}
+
 // -------------------------------------------------------------
-// CAMPUS PULSES (Stories / Blinks)
+// CAMPUS PULSES (Stories / Blinks — automatically removed after 24 hours)
 // -------------------------------------------------------------
 export async function getPulses(req, res) {
   try {
-    let pulses = await db.find('pulses');
-    pulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+    const allPulses = await db.find('pulses');
+    const nowMs = Date.now();
+    const expiredIds = [];
+    const activePulses = [];
 
-    const usersMap = await loadUsersMap(pulses.map((p) => p.creatorId));
-    const enriched = pulses.map((p) => {
+    for (const p of allPulses) {
+      if (isStoryExpired(p, nowMs)) {
+        expiredIds.push(p._id);
+      } else {
+        activePulses.push(p);
+      }
+    }
+
+    if (expiredIds.length > 0) {
+      Promise.all(expiredIds.map((id) => db.deleteById('pulses', id).catch(() => {}))).catch(() => {});
+    }
+
+    activePulses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+
+    const usersMap = await loadUsersMap(activePulses.map((p) => p.creatorId));
+    const enriched = activePulses.map((p) => {
       const author = p.creatorId ? usersMap.get(p.creatorId) : null;
       if (author) {
         return {
@@ -54,11 +82,14 @@ export async function getPulses(req, res) {
 export async function createPulse(req, res) {
   try {
     const { title, content, tag, sticker } = req.body;
-    if (!content || !content.trim()) {
-      return res.status(400).json({ message: 'Pulse content is required.' });
+    const file = req.file;
+    if ((!content || !content.trim()) && !file) {
+      return res.status(400).json({ message: 'Story caption or photo is required.' });
     }
 
     const handle = req.user?.username || 'student';
+    const now = Date.now();
+    const imageUrl = file ? file.storageUrl || `/uploads/${file.filename}` : null;
 
     const pulse = await db.insertOne('pulses', {
       creatorId: req.user._id,
@@ -66,18 +97,19 @@ export async function createPulse(req, res) {
       creatorAlias: handle,
       creatorAvatar: req.user?.avatarUrl || '',
       title: title ? title.trim() : '',
-      content: content.trim(),
+      content: content ? content.trim() : '',
+      imageUrl,
       tag: tag || 'Campus Vibe',
       sticker: sticker || '📍 Atria Campus',
-      reactions: { '🔥': 0, '⚡': 0, '😂': 0, '👀': 0 },
-      expiresIn: '24 hours',
-      createdAt: new Date().toISOString()
+      reactions: { '🔥': 0, '⚡': 0, '😂': 0, '👀': 0, '❤️': 0 },
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + STORY_TTL_MS).toISOString()
     });
 
-    res.status(201).json({ message: 'Pulse posted to Campus Stories!', pulse });
+    res.status(201).json({ message: 'Story published!', pulse });
   } catch (err) {
     console.error('[Feed] Create pulse error:', err);
-    res.status(500).json({ message: 'Failed to post pulse.' });
+    res.status(500).json({ message: 'Failed to post story.' });
   }
 }
 

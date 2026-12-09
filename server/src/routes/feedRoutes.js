@@ -21,7 +21,7 @@ const router = express.Router();
 
 // Campus Pulses (Stories / Blinks)
 router.get('/pulses', authenticateReadPreview, getPulses);
-router.post('/pulses', authenticate, requireVerified, createPulse);
+router.post('/pulses', authenticate, requireVerified, upload.single('image'), createPulse);
 router.post('/pulses/:pulseId/react', authenticate, reactPulse);
 
 // Campus Events & Fests

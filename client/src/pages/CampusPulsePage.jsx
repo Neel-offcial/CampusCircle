@@ -12,8 +12,6 @@ import {
   Plus,
   ShieldCheck,
   MapPin,
-  Play,
-  Pause,
   X,
   ChevronLeft,
   ChevronRight,
@@ -49,11 +47,13 @@ export default function CampusPulsePage() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [brokenImages, setBrokenImages] = useState(new Set());
 
-  // Instagram Story Viewer State
+  // Upgraded Story Viewer State (10s auto-switch + horizontal swipe, no timer UI)
   const [activeStoryIdx, setActiveStoryIdx] = useState(null);
-  const [storyProgress, setStoryProgress] = useState(0);
-  const [isStoryPaused, setIsStoryPaused] = useState(false);
+  const [storyDragPx, setStoryDragPx] = useState(0);
+  const storySwipeStartXRef = useRef(null);
+  const didStorySwipeRef = useRef(false);
   const [storyReplyText, setStoryReplyText] = useState('');
+  const [storyReplyNotice, setStoryReplyNotice] = useState('');
 
   // Filters & Sorting
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -78,11 +78,14 @@ export default function CampusPulsePage() {
 
   // Pulse (Story) Creator State
   const [pulseContent, setPulseContent] = useState('');
-  const [pulseTag, setPulseTag] = useState('Food Alert');
-  const [pulseSticker, setPulseSticker] = useState('📍 Maggi Point');
+  const [pulseTag, setPulseTag] = useState('Campus Vibe');
+  const [pulseSticker, setPulseSticker] = useState('📍 Maggi Point / Canteen');
+  const [pulseImage, setPulseImage] = useState(null);
+  const [pulseImagePreview, setPulseImagePreview] = useState(null);
   const [submittingPulse, setSubmittingPulse] = useState(false);
 
   const postImageInputRef = useRef(null);
+  const pulseImageInputRef = useRef(null);
   const lastLoadedProfileKeyRef = useRef('');
 
   // Load Feed Data
@@ -114,51 +117,70 @@ export default function CampusPulsePage() {
     }
   }, [focusedPostId, loading, posts]);
 
-  // Instagram Story Auto-Advancer
+  // Auto-switch to the next story after 10 seconds (no visible timer controls)
   useEffect(() => {
-    if (activeStoryIdx === null || isStoryPaused || pulses.length === 0) return;
-
-    const interval = 50;
-    const step = (50 / 5000) * 100; // 5 seconds per story
-
-    const timer = setInterval(() => {
-      setStoryProgress((prev) => {
-        if (prev >= 100) {
-          if (activeStoryIdx < pulses.length - 1) {
-            setActiveStoryIdx((curr) => curr + 1);
-            return 0;
-          } else {
-            setActiveStoryIdx(null);
-            return 0;
-          }
-        }
-        return prev + step;
-      });
-    }, interval);
-
-    return () => clearInterval(timer);
-  }, [activeStoryIdx, isStoryPaused, pulses.length]);
+    if (activeStoryIdx === null || pulses.length === 0) return;
+    const timer = setTimeout(() => {
+      if (activeStoryIdx < pulses.length - 1) {
+        setActiveStoryIdx((curr) => (curr !== null ? curr + 1 : null));
+      } else {
+        setActiveStoryIdx(null);
+      }
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [activeStoryIdx, pulses.length]);
 
   const openStoryAt = (idx) => {
     setActiveStoryIdx(idx);
-    setStoryProgress(0);
-    setIsStoryPaused(false);
+    setStoryDragPx(0);
+    setStoryReplyNotice('');
   };
 
   const handleNextStory = () => {
+    setStoryDragPx(0);
+    setStoryReplyNotice('');
     if (activeStoryIdx !== null && activeStoryIdx < pulses.length - 1) {
       setActiveStoryIdx((prev) => prev + 1);
-      setStoryProgress(0);
     } else {
       setActiveStoryIdx(null);
     }
   };
 
   const handlePrevStory = () => {
+    setStoryDragPx(0);
+    setStoryReplyNotice('');
     if (activeStoryIdx !== null && activeStoryIdx > 0) {
       setActiveStoryIdx((prev) => prev - 1);
-      setStoryProgress(0);
     }
+  };
+
+  const handleStoryPointerDown = (e) => {
+    if (e.target.closest('button, input, textarea, select, a')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    storySwipeStartXRef.current = e.clientX;
+    didStorySwipeRef.current = false;
+  };
+
+  const handleStoryPointerMove = (e) => {
+    if (storySwipeStartXRef.current === null) return;
+    const delta = e.clientX - storySwipeStartXRef.current;
+    if (Math.abs(delta) > 8) didStorySwipeRef.current = true;
+    setStoryDragPx(Math.max(-160, Math.min(160, delta)));
+  };
+
+  const handleStoryPointerEnd = () => {
+    if (storySwipeStartXRef.current === null) return;
+    if (storyDragPx <= -45) {
+      handleNextStory();
+    } else if (storyDragPx >= 45) {
+      handlePrevStory();
+    } else {
+      setStoryDragPx(0);
+    }
+    storySwipeStartXRef.current = null;
+    setTimeout(() => {
+      didStorySwipeRef.current = false;
+    }, 60);
   };
 
   // Reload feed if user's username or avatar changes (without duplicating initial mount request)
@@ -352,22 +374,28 @@ export default function CampusPulsePage() {
     }
   };
 
-  // Create Pulse (Story)
+  // Create 24h Story (supports text + optional photo)
   const handleCreatePulse = async (e) => {
     e.preventDefault();
-    if (!pulseContent.trim()) return;
+    if (!pulseContent.trim() && !pulseImage) return;
 
     setSubmittingPulse(true);
     try {
-      const res = await api.post('/feed/pulses', {
-        content: pulseContent.trim(),
-        tag: pulseTag,
-        sticker: pulseSticker
+      const formData = new FormData();
+      if (pulseContent.trim()) formData.append('content', pulseContent.trim());
+      formData.append('tag', pulseTag);
+      formData.append('sticker', pulseSticker);
+      if (pulseImage) formData.append('image', pulseImage);
+
+      const res = await api.post('/feed/pulses', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
       });
 
       setPulses((prev) => [res.data.pulse, ...prev]);
       setCreatePulseOpen(false);
       setPulseContent('');
+      setPulseImage(null);
+      setPulseImagePreview(null);
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to share pulse.');
     } finally {
@@ -391,73 +419,100 @@ export default function CampusPulsePage() {
     <div className="max-w-2xl mx-auto pb-16 space-y-4">
       <FeatureHint
         hintId="campus_pulse"
-        title="Campus Feed & 24h Stories"
-        description="Share campus updates, photos, polls, and quick 24h stories with fellow students."
+        title="Campus Feed & Stories"
+        description="Share campus updates, photos, polls, and swipeable Campus Stories that automatically expire after 24 hours."
       />
 
       {/* ============================================================== */}
-      {/* 1. COMPACT INSTAGRAM STORIES TRAY (TOP HORIZONTAL RAIL)        */}
+      {/* 1. UPGRADED HORIZONTAL CAMPUS STORIES RAIL                     */}
       {/* ============================================================== */}
-      <div className="px-3 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-        <div className="flex items-center gap-2.5 overflow-x-auto no-scrollbar py-0.5">
-          {/* Add Your Story Bubble */}
+      <div className="p-3.5 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2.5">
+        <div className="flex items-center justify-between px-0.5">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-gradient-to-tr from-rose-500 to-amber-500" />
+            <span className="text-xs font-extrabold text-slate-900 dark:text-white tracking-tight">
+              Campus Stories
+            </span>
+            {pulses.length > 0 && (
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300">
+                {pulses.length} active
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] text-slate-400 font-medium">Swipe stories to browse</span>
+        </div>
+
+        <div className="flex items-start gap-3 overflow-x-auto no-scrollbar py-0.5">
+          {/* Add Your Story Card */}
           <button
             type="button"
             onClick={() => {
               if (!requireAuthForAction('Sign in to share a story on CampusCircle.')) return;
               setCreatePulseOpen(true);
             }}
-            className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none"
+            className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none w-16"
           >
-            <div className="relative w-11 h-11 rounded-full p-[1.5px] border-2 border-dashed border-slate-300 dark:border-slate-700 group-hover:border-indigo-500 transition-colors flex items-center justify-center">
+            <div className="relative w-14 h-14 rounded-2xl p-[2px] border-2 border-dashed border-indigo-300 dark:border-indigo-700 group-hover:border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/20 transition-all flex items-center justify-center">
               {user?.avatarUrl ? (
                 <img
                   src={user.avatarUrl}
                   alt={user.username}
-                  className="w-full h-full rounded-full object-cover"
+                  className="w-full h-full rounded-[13px] object-cover"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-xs">
+                <div className="w-full h-full rounded-[13px] bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300 font-bold text-sm">
                   {user?.username?.charAt(0).toUpperCase() || 'U'}
                 </div>
               )}
-              <div className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center text-[10px] font-black shadow-xs border-2 border-white dark:border-slate-900">
+              <div className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-indigo-600 text-white flex items-center justify-center text-xs font-black shadow-sm border-2 border-white dark:border-slate-900">
                 +
               </div>
             </div>
-            <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[54px]">
-              Your Story
+            <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200 truncate w-full text-center">
+              Add Story
             </span>
           </button>
 
-          {/* Active 24h Campus Stories */}
-          {pulses.map((pulse, idx) => (
-            <button
-              key={pulse._id}
-              type="button"
-              onClick={() => openStoryAt(idx)}
-              className="flex flex-col items-center gap-1 shrink-0 group focus:outline-none"
-            >
-              <div className="w-11 h-11 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform">
-                <div className="w-full h-full rounded-full bg-white dark:bg-slate-900 p-[1.5px]">
-                  {pulse.creatorAvatar ? (
-                    <img
-                      src={pulse.creatorAvatar}
-                      alt={pulse.creatorAlias}
-                      className="w-full h-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-[10px] font-bold text-slate-800 dark:text-slate-100 uppercase">
-                      {pulse.creatorAlias?.slice(0, 2) || 'ST'}
-                    </div>
-                  )}
+          {/* Active Campus Stories */}
+          {pulses.length === 0 ? (
+            <div className="flex items-center px-3 py-3 text-[11px] text-slate-400 italic">
+              No active stories right now — be the first to post a campus update!
+            </div>
+          ) : (
+            pulses.map((pulse, idx) => (
+              <button
+                key={pulse._id}
+                type="button"
+                onClick={() => openStoryAt(idx)}
+                className="flex flex-col items-center gap-1.5 shrink-0 group focus:outline-none w-16"
+              >
+                <div className="w-14 h-14 rounded-2xl p-[2.5px] bg-gradient-to-tr from-amber-400 via-rose-500 to-fuchsia-600 group-hover:scale-105 transition-transform shadow-sm">
+                  <div className="w-full h-full rounded-[13px] bg-white dark:bg-slate-900 p-[2px] relative overflow-hidden">
+                    {pulse.imageUrl ? (
+                      <img
+                        src={resolveAssetUrl(pulse.imageUrl)}
+                        alt={pulse.creatorAlias}
+                        className="w-full h-full rounded-[11px] object-cover"
+                      />
+                    ) : pulse.creatorAvatar ? (
+                      <img
+                        src={pulse.creatorAvatar}
+                        alt={pulse.creatorAlias}
+                        className="w-full h-full rounded-[11px] object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-[11px] bg-gradient-to-br from-indigo-600 to-purple-700 flex items-center justify-center text-[11px] font-bold text-white uppercase">
+                        {pulse.creatorAlias?.slice(0, 2) || 'ST'}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <span className="text-[10px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[58px]">
-                {pulse.creatorUsername || pulse.creatorAlias}
-              </span>
-            </button>
-          ))}
+                <span className="text-[10px] font-semibold text-slate-700 dark:text-slate-200 truncate w-full text-center">
+                  {pulse.creatorUsername || pulse.creatorAlias}
+                </span>
+              </button>
+            ))
+          )}
         </div>
       </div>
 
@@ -941,7 +996,7 @@ export default function CampusPulsePage() {
       )}
 
       {/* ============================================================== */}
-      {/* MODAL 1: AUTHENTIC FULLSCREEN INSTAGRAM STORY VIEWER           */}
+      {/* MODAL 1: UPGRADED SWIPEABLE STORY VIEWER (NO TIMER UI, 10s AUTO) */}
       {/* ============================================================== */}
       {currentStoryPulse && (
         <div
@@ -950,11 +1005,12 @@ export default function CampusPulsePage() {
         >
           {activeStoryIdx > 0 && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 handlePrevStory();
               }}
-              className="hidden md:flex absolute left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
+              className="hidden md:flex absolute left-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
               title="Previous Story"
             >
               <ChevronLeft size={24} className="group-hover:-translate-x-0.5 transition-transform" />
@@ -963,11 +1019,12 @@ export default function CampusPulsePage() {
 
           {activeStoryIdx < pulses.length - 1 && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 handleNextStory();
               }}
-              className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
+              className="hidden md:flex absolute right-8 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 text-white items-center justify-center transition-all shadow-xl backdrop-blur-md z-50 group"
               title="Next Story"
             >
               <ChevronRight size={24} className="group-hover:translate-x-0.5 transition-transform" />
@@ -975,66 +1032,76 @@ export default function CampusPulsePage() {
           )}
 
           <div
-            className="w-full max-w-sm h-[85vh] max-h-[660px] rounded-3xl bg-gradient-to-b from-slate-900 via-slate-950 to-black border border-slate-800 p-5 text-white shadow-2xl relative flex flex-col justify-between overflow-hidden"
             onClick={(e) => e.stopPropagation()}
-            onMouseEnter={() => setIsStoryPaused(true)}
-            onMouseLeave={() => setIsStoryPaused(false)}
+            onPointerDown={handleStoryPointerDown}
+            onPointerMove={handleStoryPointerMove}
+            onPointerUp={handleStoryPointerEnd}
+            onPointerCancel={handleStoryPointerEnd}
+            onPointerLeave={handleStoryPointerEnd}
+            style={{
+              transform: `translateX(${storyDragPx}px)`,
+              transition: storyDragPx === 0 ? 'transform 220ms ease-out' : 'none'
+            }}
+            className={`w-full max-w-sm h-[85vh] max-h-[670px] rounded-3xl border border-white/15 p-5 text-white shadow-2xl relative flex flex-col justify-between overflow-hidden touch-pan-y select-none cursor-grab active:cursor-grabbing ${
+              currentStoryPulse.tag === 'Food Alert'
+                ? 'bg-gradient-to-br from-amber-950 via-rose-950 to-slate-950'
+                : currentStoryPulse.tag === 'Study SOS'
+                ? 'bg-gradient-to-br from-indigo-950 via-violet-950 to-slate-950'
+                : currentStoryPulse.tag === 'Event Buzz'
+                ? 'bg-gradient-to-br from-fuchsia-950 via-purple-950 to-slate-950'
+                : 'bg-gradient-to-br from-slate-900 via-indigo-950 to-black'
+            }`}
           >
-            {/* Segmented Progress Bars */}
-            <div className="flex items-center gap-1.5 z-20">
-              {pulses.map((_, idx) => (
-                <div
-                  key={idx}
-                  className="h-1 flex-1 bg-white/25 rounded-full overflow-hidden cursor-pointer"
-                  onClick={() => openStoryAt(idx)}
-                >
-                  <div
-                    className="h-full bg-white rounded-full transition-all duration-75"
-                    style={{
-                      width:
-                        idx < activeStoryIdx
-                          ? '100%'
-                          : idx === activeStoryIdx
-                          ? `${storyProgress}%`
-                          : '0%'
-                    }}
-                  />
+            {/* Clean Pagination Dots (Zero timer/progress bar UI) */}
+            <div className="space-y-3 z-20">
+              {pulses.length > 1 && (
+                <div className="flex items-center justify-center gap-1.5">
+                  {pulses.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => openStoryAt(idx)}
+                      className={`h-1.5 rounded-full transition-all ${
+                        idx === activeStoryIdx
+                          ? 'w-6 bg-white'
+                          : 'w-2 bg-white/30 hover:bg-white/55'
+                      }`}
+                      aria-label={`Story ${idx + 1}`}
+                    />
+                  ))}
                 </div>
-              ))}
-            </div>
+              )}
 
-            {/* Header */}
-            <div className="flex items-center justify-between z-20 pt-2">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500">
-                  <div className="w-full h-full rounded-full bg-slate-900 flex items-center justify-center font-bold text-xs text-white">
-                    {currentStoryPulse.creatorAlias?.slice(0, 2).toUpperCase() || 'ST'}
+              {/* Header */}
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-10 h-10 rounded-2xl p-[2px] bg-gradient-to-tr from-amber-400 to-rose-500 shrink-0">
+                    <div className="w-full h-full rounded-[13px] bg-slate-900 overflow-hidden flex items-center justify-center font-bold text-xs text-white">
+                      {currentStoryPulse.creatorAvatar ? (
+                        <img
+                          src={currentStoryPulse.creatorAvatar}
+                          alt={currentStoryPulse.creatorAlias}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        currentStoryPulse.creatorAlias?.slice(0, 2).toUpperCase() || 'ST'
+                      )}
+                    </div>
                   </div>
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-xs font-bold text-white">
-                      @{currentStoryPulse.creatorAlias}
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-white truncate">
+                      @{currentStoryPulse.creatorUsername || currentStoryPulse.creatorAlias}
                     </h3>
-                    <span className="text-[10px] text-slate-400 font-mono">24h</span>
+                    <span className="text-[10px] text-white/75 block truncate">
+                      {currentStoryPulse.sticker}
+                    </span>
                   </div>
-                  <span className="text-[10px] text-slate-300 block">
-                    {currentStoryPulse.sticker}
-                  </span>
                 </div>
-              </div>
 
-              <div className="flex items-center gap-2">
                 <button
-                  onClick={() => setIsStoryPaused(!isStoryPaused)}
-                  className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 text-xs"
-                  title={isStoryPaused ? 'Resume' : 'Pause'}
-                >
-                  {isStoryPaused ? <Play size={14} /> : <Pause size={14} />}
-                </button>
-                <button
+                  type="button"
                   onClick={() => setActiveStoryIdx(null)}
-                  className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 text-base font-bold"
+                  className="w-8 h-8 rounded-full bg-white/15 text-white flex items-center justify-center hover:bg-white/25 text-base font-bold shrink-0"
                   title="Close Story"
                 >
                   ×
@@ -1042,35 +1109,62 @@ export default function CampusPulsePage() {
               </div>
             </div>
 
-            {/* Center Canvas */}
-            <div className="my-auto py-8 text-center px-3 z-10 space-y-4">
-              <div className="inline-block px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/10 text-amber-300 border border-white/20">
-                {currentStoryPulse.tag}
+            {/* Center Story Canvas */}
+            <div className="my-auto py-4 px-2 z-10 flex flex-col items-center text-center space-y-3.5 relative">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-white/15 text-amber-200 border border-white/20 backdrop-blur-xs">
+                <Sparkles size={11} />
+                <span>{currentStoryPulse.tag || 'Campus Vibe'}</span>
               </div>
 
-              <h2 className="text-xl md:text-2xl font-bold leading-snug tracking-tight text-white drop-shadow-sm">
-                "{currentStoryPulse.content}"
-              </h2>
+              {currentStoryPulse.imageUrl && (
+                <div className="w-full max-h-60 rounded-2xl overflow-hidden border border-white/15 bg-black/40 shadow-lg">
+                  <img
+                    src={resolveAssetUrl(currentStoryPulse.imageUrl)}
+                    alt="Story attachment"
+                    draggable={false}
+                    className="w-full h-full max-h-60 object-cover"
+                  />
+                </div>
+              )}
 
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 backdrop-blur-md text-xs font-medium text-slate-300">
-                <MapPin size={13} className="text-rose-400" />
+              {currentStoryPulse.content && (
+                <h2 className="text-lg sm:text-xl font-bold leading-snug tracking-tight text-white drop-shadow-sm px-2">
+                  {currentStoryPulse.content}
+                </h2>
+              )}
+
+              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-white/10 backdrop-blur-md text-[11px] font-medium text-white/85 border border-white/10">
+                <MapPin size={12} className="text-rose-400" />
                 <span>{currentStoryPulse.sticker}</span>
               </div>
+
+              {pulses.length > 1 && (
+                <p className="text-[10px] text-white/45 pt-1">
+                  Swipe left / right to switch stories
+                </p>
+              )}
             </div>
 
-            {/* Bottom Reactions & Reply */}
-            <div className="z-20 space-y-3 pt-3 border-t border-white/10">
-              <div className="flex items-center justify-around">
+            {/* Bottom Reactions & Quick Reply */}
+            <div className="z-20 space-y-2.5 pt-3 border-t border-white/10">
+              {storyReplyNotice && (
+                <div className="text-center text-[11px] font-semibold text-emerald-300 bg-emerald-950/60 border border-emerald-500/30 py-1 px-2.5 rounded-xl">
+                  {storyReplyNotice}
+                </div>
+              )}
+
+              <div className="flex items-center justify-around gap-1">
                 {['🔥', '⚡', '😂', '👀', '❤️'].map((emoji) => {
                   const count = currentStoryPulse.reactions?.[emoji] || 0;
                   return (
                     <button
                       key={emoji}
+                      type="button"
                       onClick={() => handleReactPulse(currentStoryPulse._id, emoji)}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-sm font-bold transition-all hover:scale-110 active:scale-95"
+                      className="flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/10 hover:bg-white/25 text-sm font-bold transition-all hover:scale-105 active:scale-95"
                     >
                       <span>{emoji}</span>
-                      <span className="text-[11px] font-mono text-slate-300">{count}</span>
+                      <span className="text-[11px] font-mono text-white/80">{count}</span>
                     </button>
                   );
                 })}
@@ -1079,16 +1173,18 @@ export default function CampusPulsePage() {
               <div className="flex items-center gap-2">
                 <input
                   type="text"
-                  placeholder={`Reply to @${currentStoryPulse.creatorAlias}...`}
+                  placeholder={`Reply to @${currentStoryPulse.creatorUsername || currentStoryPulse.creatorAlias}...`}
                   value={storyReplyText}
                   onChange={(e) => setStoryReplyText(e.target.value)}
-                  className="flex-1 px-3.5 py-2 text-xs rounded-full bg-white/10 border border-white/20 text-white placeholder-slate-400 focus:outline-none focus:border-white"
+                  className="flex-1 px-3.5 py-2 text-xs rounded-full bg-white/10 border border-white/20 text-white placeholder-white/50 focus:outline-none focus:border-white"
                 />
                 <button
+                  type="button"
                   onClick={() => {
                     if (storyReplyText.trim()) {
-                      alert(`Reaction sent to @${currentStoryPulse.creatorAlias}!`);
+                      setStoryReplyNotice(`Reply sent to @${currentStoryPulse.creatorUsername || currentStoryPulse.creatorAlias}!`);
                       setStoryReplyText('');
+                      setTimeout(() => setStoryReplyNotice(''), 2500);
                     }
                   }}
                   className="p-2 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
@@ -1324,36 +1420,96 @@ export default function CampusPulsePage() {
               Add Campus Story
             </h2>
             <p className="text-xs text-slate-400 mb-4">
-              Disappears after 24 hours. Seen in the top stories rail.
+              Automatically expires after 24 hours. Seen in the top stories rail.
             </p>
 
             <form onSubmit={handleCreatePulse} className="space-y-3.5">
-              <div>
-                <label className="block text-[10px] font-semibold text-slate-500 mb-1">
-                  Location Sticker
-                </label>
-                <select
-                  value={pulseSticker}
-                  onChange={(e) => setPulseSticker(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
-                >
-                  <option value="📍 Maggi Point / Canteen">📍 Maggi Point / Canteen</option>
-                  <option value="📍 Central Library (3rd Floor)">📍 Central Library (3rd Floor)</option>
-                  <option value="📍 Lab Room 326 / 508">📍 Lab Room 326 / 508</option>
-                  <option value="📍 Main Quadrangle">📍 Main Quadrangle</option>
-                  <option value="📍 LH-501 (5th Sem Block)">📍 LH-501 (5th Sem Block)</option>
-                </select>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                    Theme / Tag
+                  </label>
+                  <select
+                    value={pulseTag}
+                    onChange={(e) => setPulseTag(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="Campus Vibe">Campus Vibe</option>
+                    <option value="Food Alert">Food Alert</option>
+                    <option value="Study SOS">Study SOS</option>
+                    <option value="Event Buzz">Event Buzz</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-semibold text-slate-500 mb-1">
+                    Location Sticker
+                  </label>
+                  <select
+                    value={pulseSticker}
+                    onChange={(e) => setPulseSticker(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+                  >
+                    <option value="📍 Maggi Point / Canteen">📍 Maggi Point / Canteen</option>
+                    <option value="📍 Central Library (3rd Floor)">📍 Central Library (3rd Floor)</option>
+                    <option value="📍 Lab Room 326 / 508">📍 Lab Room 326 / 508</option>
+                    <option value="📍 Main Quadrangle">📍 Main Quadrangle</option>
+                    <option value="📍 LH-501 (5th Sem Block)">📍 LH-501 (5th Sem Block)</option>
+                  </select>
+                </div>
               </div>
 
               <div>
                 <textarea
                   rows={3}
-                  required
                   value={pulseContent}
                   onChange={(e) => setPulseContent(e.target.value)}
-                  placeholder="What's happening right now? Free pizza in amphitheater, lab viva question tips..."
+                  placeholder="What's happening right now? Free pizza in amphitheater, lab viva tips..."
                   className="w-full p-3 text-xs rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100"
                 />
+              </div>
+
+              <div>
+                <input
+                  type="file"
+                  ref={pulseImageInputRef}
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setPulseImage(f);
+                    setPulseImagePreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="hidden"
+                />
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => pulseImageInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-1.5"
+                  >
+                    <Camera size={14} className="text-rose-500" />
+                    <span>{pulseImage ? 'Change Photo' : 'Add Photo (Optional)'}</span>
+                  </button>
+                  {pulseImagePreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPulseImage(null);
+                        setPulseImagePreview(null);
+                      }}
+                      className="text-[11px] font-semibold text-rose-500 hover:underline"
+                    >
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
+                {pulseImagePreview && (
+                  <img
+                    src={pulseImagePreview}
+                    alt="Story upload preview"
+                    className="mt-2 h-28 w-full object-cover rounded-xl border border-slate-200 dark:border-slate-700"
+                  />
+                )}
               </div>
 
               <button
