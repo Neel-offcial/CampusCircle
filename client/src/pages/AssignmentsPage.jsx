@@ -15,19 +15,30 @@ import {
   ArrowRight
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 export default function AssignmentsPage() {
-  const [assignments, setAssignments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialAssignCache = getTabCache('assignments_all');
+  const [assignments, setAssignments] = useState(() => initialAssignCache?.assignments || []);
+  const [loading, setLoading] = useState(() => !initialAssignCache);
   const [scope, setScope] = useState('all'); // 'all' (every group across campus) or 'my' (enrolled groups only)
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'pending', 'completed'
   const [search, setSearch] = useState('');
 
   const loadAssignments = async () => {
-    setLoading(true);
+    const cacheKey = `assignments_${scope}`;
+    const cached = getTabCache(cacheKey);
+    if (cached?.assignments) {
+      setAssignments(cached.assignments);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     try {
       const res = await api.get(`/assignments/my?scope=${scope}`);
-      setAssignments(res.data.assignments || []);
+      const nextAssignments = res.data.assignments || [];
+      setAssignments(nextAssignments);
+      setTabCache(cacheKey, { assignments: nextAssignments });
     } catch (err) {
       console.error('Failed to load assignments:', err);
     } finally {

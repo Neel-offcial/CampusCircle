@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { Compass, Users, Lock, Globe, Plus, Search, Calendar, Check } from 'lucide-react';
 import api from '../services/api';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 export default function ExploreGroupsPage() {
   const { onOpenCreateGroup } = useOutletContext();
-  const [groups, setGroups] = useState([]);
-  const [clubEvents, setClubEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialExploreCache = getTabCache('explore_All_');
+  const [groups, setGroups] = useState(() => initialExploreCache?.groups || []);
+  const [clubEvents, setClubEvents] = useState(() => initialExploreCache?.clubEvents || []);
+  const [loading, setLoading] = useState(() => !initialExploreCache);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [search, setSearch] = useState('');
   const [joiningGroupId, setJoiningGroupId] = useState(null);
@@ -18,13 +20,23 @@ export default function ExploreGroupsPage() {
   const categories = ['All', 'Academic', 'Laboratory', 'Study Group', 'Club', 'Project Team'];
 
   const loadExploreGroups = async () => {
+    const cacheKey = `explore_${selectedCategory}_${search}`;
+    const cached = getTabCache(cacheKey);
+    if (cached) {
+      setGroups(cached.groups || []);
+      setClubEvents(cached.clubEvents || []);
+      setLoading(false);
+    }
     try {
       const [grpRes, evtRes] = await Promise.all([
         api.get(`/groups?category=${selectedCategory}&search=${encodeURIComponent(search)}`),
         api.get('/feed/events').catch(() => ({ data: { events: [] } }))
       ]);
-      setGroups(grpRes.data.groups || []);
-      setClubEvents(evtRes.data.events || []);
+      const nextGroups = grpRes.data.groups || [];
+      const nextEvents = evtRes.data.events || [];
+      setGroups(nextGroups);
+      setClubEvents(nextEvents);
+      setTabCache(cacheKey, { groups: nextGroups, clubEvents: nextEvents });
     } catch (err) {
       console.error('Failed to search groups:', err);
     } finally {

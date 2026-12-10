@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 const SHORT_COURSE_NAMES = {
   'BAICB501': 'AI & Applications',
@@ -25,23 +26,30 @@ const SHORT_COURSE_NAMES = {
 };
 
 export default function GpaPredictorPage() {
-  const [courses, setCourses] = useState([]);
-  const [pastSemesters, setPastSemesters] = useState([
-    { semester: 'Sem 1', sgpa: 8.20, credits: 20 },
-    { semester: 'Sem 2', sgpa: 8.45, credits: 20 },
-    { semester: 'Sem 3', sgpa: 8.60, credits: 22 },
-    { semester: 'Sem 4', sgpa: 8.52, credits: 22 }
-  ]);
-  const [useDetailedPastSemesters, setUseDetailedPastSemesters] = useState(false);
-  const [previousCgpaInput, setPreviousCgpaInput] = useState(8.45);
-  const [previousCreditsInput, setPreviousCreditsInput] = useState(84);
-  const [targetGpa, setTargetGpa] = useState(8.5);
-  const [analysis, setAnalysis] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const initialGpaCache = getTabCache('gpa_v1');
+  const [courses, setCourses] = useState(() => initialGpaCache?.courses || []);
+  const [pastSemesters, setPastSemesters] = useState(() =>
+    initialGpaCache?.pastSemesters && initialGpaCache.pastSemesters.length > 0
+      ? initialGpaCache.pastSemesters
+      : [
+          { semester: 'Sem 1', sgpa: 8.20, credits: 20 },
+          { semester: 'Sem 2', sgpa: 8.45, credits: 20 },
+          { semester: 'Sem 3', sgpa: 8.60, credits: 22 },
+          { semester: 'Sem 4', sgpa: 8.52, credits: 22 }
+        ]
+  );
+  const [useDetailedPastSemesters, setUseDetailedPastSemesters] = useState(() =>
+    Boolean(initialGpaCache?.useDetailedPastSemesters)
+  );
+  const [previousCgpaInput, setPreviousCgpaInput] = useState(() => initialGpaCache?.previousCgpa ?? 8.45);
+  const [previousCreditsInput, setPreviousCreditsInput] = useState(() => initialGpaCache?.previousCredits ?? 84);
+  const [targetGpa, setTargetGpa] = useState(() => initialGpaCache?.targetGpa || 8.5);
+  const [analysis, setAnalysis] = useState(() => initialGpaCache?.analysis || null);
+  const [loading, setLoading] = useState(() => !initialGpaCache);
   const [saving, setSaving] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
-  const [isPortalSynced, setIsPortalSynced] = useState(true);
+  const [isPortalSynced, setIsPortalSynced] = useState(() => initialGpaCache?.isPortalSynced ?? true);
 
   const loadGpaProfile = async () => {
     try {
@@ -57,6 +65,7 @@ export default function GpaPredictorPage() {
       setTargetGpa(res.data.targetGpa || 8.5);
       setIsPortalSynced(res.data.isPortalSynced ?? true);
       setAnalysis(res.data.analysis);
+      setTabCache('gpa_v1', res.data);
     } catch (err) {
       console.error('Failed to load GPA profile:', err);
     } finally {

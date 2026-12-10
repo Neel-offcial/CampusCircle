@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 import {
   ACADEMIC_CALENDAR_EVENTS,
   formatIsoDate,
@@ -41,45 +42,56 @@ const CATEGORY_STYLES = {
   }
 };
 
+function mapScheduleToExamEvents(sched) {
+  if (!sched) return [];
+  return [
+    ...(sched.theoryIa || []).map((t) => ({
+      date: t.examDate,
+      title: `${t.name} (IA)`,
+      category: 'exam',
+      description: 'Upcoming Internal Assessment'
+    })),
+    ...(sched.labIa || []).map((l) => ({
+      date: l.examDate,
+      title: `${l.name} (${l.batch})`,
+      category: 'exam',
+      description: `Lab IA — Batch ${l.batch}`
+    }))
+  ].filter((e) => e.date);
+}
+
 export default function AcademicCalendarPage() {
   const { user } = useAuth();
+  const calCacheKey = `calendar_${user?.department || ''}_${user?.semester || ''}`;
+  const initialCalCache = getTabCache(calCacheKey);
   const today = useMemo(() => new Date(), []);
   const [viewYear, setViewYear] = useState(today.getFullYear());
   const [viewMonth, setViewMonth] = useState(today.getMonth());
   const [selectedIso, setSelectedIso] = useState(formatIsoDate(today));
   const [filterCategory, setFilterCategory] = useState('all'); // 'all' | 'holiday' | 'exam' | 'milestone'
-  const [calendarDocs, setCalendarDocs] = useState([]);
-  const [examEvents, setExamEvents] = useState([]);
+  const [calendarDocs, setCalendarDocs] = useState(() => initialCalCache?.documents || []);
+  const [examEvents, setExamEvents] = useState(() => mapScheduleToExamEvents(initialCalCache?.schedule));
 
   useEffect(() => {
+    const cached = getTabCache(calCacheKey);
+    if (cached) {
+      setCalendarDocs(cached.documents || []);
+      setExamEvents(mapScheduleToExamEvents(cached.schedule));
+    }
+
     const deptQuery = user?.department ? `&department=${encodeURIComponent(user.department)}` : '';
     const semQuery = user?.semester ? `&semester=${encodeURIComponent(user.semester)}` : '';
-    api.get(`/admin/academic-documents?type=calendar${deptQuery}${semQuery}`)
-      .then((res) => setCalendarDocs(res.data.documents || []))
-      .catch(() => {});
-
-    api.get('/exams/schedule')
-      .then((res) => {
-        const sched = res.data.schedule;
-        if (!sched) return;
-        const dynamicExams = [
-          ...(sched.theoryIa || []).map((t) => ({
-            date: t.examDate,
-            title: `${t.name} (IA)`,
-            category: 'exam',
-            description: 'Upcoming Internal Assessment'
-          })),
-          ...(sched.labIa || []).map((l) => ({
-            date: l.examDate,
-            title: `${l.name} (${l.batch})`,
-            category: 'exam',
-            description: `Lab IA — Batch ${l.batch}`
-          }))
-        ].filter((e) => e.date);
-        setExamEvents(dynamicExams);
-      })
-      .catch(() => {});
-  }, [user?.department, user?.semester]);
+    Promise.all([
+      api.get(`/admin/academic-documents?type=calendar${deptQuery}${semQuery}`).catch(() => ({ data: { documents: [] } })),
+      api.get('/exams/schedule').catch(() => ({ data: {} }))
+    ]).then(([docRes, examRes]) => {
+      const docs = docRes.data.documents || [];
+      const sched = examRes.data?.schedule || null;
+      setCalendarDocs(docs);
+      if (sched) setExamEvents(mapScheduleToExamEvents(sched));
+      setTabCache(calCacheKey, { documents: docs, schedule: sched });
+    });
+  }, [user?.department, user?.semester, calCacheKey]);
 
   const allEvents = useMemo(() => {
     const seen = new Set();

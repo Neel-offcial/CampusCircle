@@ -20,14 +20,17 @@ import {
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { ConfessionsSkeleton } from '../components/SkeletonCards';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 export default function ConfessionsPage() {
-  const { isVerified } = useAuth();
-  const [confessions, setConfessions] = useState([]);
-  const [myAnonId, setMyAnonId] = useState('');
-  const [mySubmissions, setMySubmissions] = useState([]);
-  const [suspension, setSuspension] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { isVerified, isAuthenticated } = useAuth();
+  const initialConfCache = isAuthenticated ? getTabCache('confessions_recent') : null;
+
+  const [confessions, setConfessions] = useState(() => initialConfCache?.confessions || []);
+  const [myAnonId, setMyAnonId] = useState(() => initialConfCache?.myAnonId || '');
+  const [mySubmissions, setMySubmissions] = useState(() => initialConfCache?.mySubmissions || []);
+  const [suspension, setSuspension] = useState(() => initialConfCache?.suspension || null);
+  const [loading, setLoading] = useState(() => !initialConfCache);
   const [filter, setFilter] = useState('recent'); // 'recent', 'top', 'popular'
   const [content, setContent] = useState('');
   const [imageFile, setImageFile] = useState(null);
@@ -58,12 +61,32 @@ export default function ConfessionsPage() {
   const fileInputRef = useRef(null);
 
   const loadConfessions = async () => {
+    const cacheKey = `confessions_${filter}`;
+    if (isAuthenticated) {
+      const cached = getTabCache(cacheKey);
+      if (cached) {
+        setConfessions(cached.confessions || []);
+        if (cached.myAnonId) setMyAnonId(cached.myAnonId);
+        setMySubmissions(cached.mySubmissions || []);
+        setSuspension(cached.suspension || null);
+        setLoading(false);
+      }
+    }
     try {
       const res = await api.get(`/confessions?filter=${filter}`);
-      setConfessions(res.data.confessions || []);
+      const nextConfessions = res.data.confessions || [];
+      setConfessions(nextConfessions);
       if (res.data.myAnonId) setMyAnonId(res.data.myAnonId);
       setMySubmissions(res.data.mySubmissions || []);
       setSuspension(res.data.suspension || null);
+      if (isAuthenticated) {
+        setTabCache(cacheKey, {
+          confessions: nextConfessions,
+          myAnonId: res.data.myAnonId || '',
+          mySubmissions: res.data.mySubmissions || [],
+          suspension: res.data.suspension || null
+        });
+      }
     } catch (err) {
       console.error(err);
     } finally {

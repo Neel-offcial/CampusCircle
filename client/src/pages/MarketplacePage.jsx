@@ -29,16 +29,19 @@ import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import ShareSheetModal from '../components/ShareSheetModal';
 import { MarketplaceSkeleton } from '../components/SkeletonCards';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 export default function MarketplacePage() {
   const { user, isAuthenticated, requireAuthForAction } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedListingId = searchParams.get('listing');
 
-  const [listings, setListings] = useState([]);
+  const initialMarketplaceCache = isAuthenticated ? getTabCache('marketplace_all__recent') : null;
+
+  const [listings, setListings] = useState(() => initialMarketplaceCache?.listings || []);
   const [selectedListingModal, setSelectedListingModal] = useState(null);
   const [shareListingModal, setShareListingModal] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialMarketplaceCache);
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('recent');
@@ -67,9 +70,21 @@ export default function MarketplacePage() {
 
   // Load Listings
   const loadListings = async () => {
+    const cacheKey = `marketplace_${selectedCategory}_${searchQuery}_${sortBy}`;
+    if (isAuthenticated) {
+      const cached = getTabCache(cacheKey);
+      if (cached?.listings) {
+        setListings(cached.listings);
+        setLoading(false);
+      }
+    }
     try {
       const res = await api.get(`/marketplace/listings?category=${selectedCategory}&search=${searchQuery}&sort=${sortBy}`);
-      setListings(res.data.listings || []);
+      const nextListings = res.data.listings || [];
+      setListings(nextListings);
+      if (isAuthenticated) {
+        setTabCache(cacheKey, { listings: nextListings });
+      }
     } catch (err) {
       console.error('[Marketplace] Load error:', err);
     } finally {

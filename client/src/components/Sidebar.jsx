@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { preloadRouteChunk } from '../utils/routeLoaders';
 
 export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
   const { user, isAuthenticated, guestRemainingSeconds, requireAuthForAction, openAuthModal, logout, isVerified, replayTour } = useAuth();
@@ -58,6 +59,8 @@ export function SidebarContent({ onOpenCreateGroup, onItemClick }) {
         end={item.exact}
         data-tour={item.tour || undefined}
         onClick={onItemClick}
+        onMouseEnter={() => preloadRouteChunk(item.to)}
+        onFocus={() => preloadRouteChunk(item.to)}
         className={({ isActive }) =>
           `flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-150 ${
             isActive

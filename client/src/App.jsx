@@ -1,4 +1,4 @@
-import React, { lazy, Suspense } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 
@@ -7,22 +7,24 @@ import MandatoryAuthModal from './components/MandatoryAuthModal';
 import InstallAppBanner from './components/InstallAppBanner';
 import OnboardingOverlay from './components/OnboardingOverlay';
 import StickerSnakeLoader from './components/StickerSnakeLoader';
+import { routeLoaders } from './utils/routeLoaders';
+import { scheduleAppPrefetch } from './utils/tabCache';
 
-const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const GroupsPage = lazy(() => import('./pages/GroupsPage'));
-const ExploreGroupsPage = lazy(() => import('./pages/ExploreGroupsPage'));
-const GroupDetailPage = lazy(() => import('./pages/GroupDetailPage'));
-const AssignmentsPage = lazy(() => import('./pages/AssignmentsPage'));
-const GpaPredictorPage = lazy(() => import('./pages/GpaPredictorPage'));
-const AttendancePage = lazy(() => import('./pages/AttendancePage'));
-const AcademicCalendarPage = lazy(() => import('./pages/AcademicCalendarPage'));
-const ConfessionsPage = lazy(() => import('./pages/ConfessionsPage'));
-const CampusPulsePage = lazy(() => import('./pages/CampusPulsePage'));
-const MarketplacePage = lazy(() => import('./pages/MarketplacePage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const LoginPage = lazy(routeLoaders.login);
+const RegisterPage = lazy(routeLoaders.register);
+const ForgotPasswordPage = lazy(routeLoaders.forgotPassword);
+const DashboardPage = lazy(routeLoaders.dashboard);
+const GroupsPage = lazy(routeLoaders.groups);
+const ExploreGroupsPage = lazy(routeLoaders.explore);
+const GroupDetailPage = lazy(routeLoaders.groupDetail);
+const AssignmentsPage = lazy(routeLoaders.assignments);
+const GpaPredictorPage = lazy(routeLoaders.gpa);
+const AttendancePage = lazy(routeLoaders.attendance);
+const AcademicCalendarPage = lazy(routeLoaders.academicCalendar);
+const ConfessionsPage = lazy(routeLoaders.confessions);
+const CampusPulsePage = lazy(routeLoaders.campusPulse);
+const MarketplacePage = lazy(routeLoaders.marketplace);
+const SettingsPage = lazy(routeLoaders.settings);
 
 function LoadingScreen() {
   return <StickerSnakeLoader fullScreen />;
@@ -47,6 +49,7 @@ function GuestPreviewRoute({ children }) {
 
 export default function App() {
   const {
+    user,
     isAuthenticated,
     loading,
     guestExpired,
@@ -56,6 +59,11 @@ export default function App() {
   } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+
+  useEffect(() => {
+    if (loading) return;
+    scheduleAppPrefetch({ isAuthenticated, user });
+  }, [loading, isAuthenticated, user?._id]);
 
   const rawRedirect = searchParams.get('redirect') || '/';
   const safeRedirect =

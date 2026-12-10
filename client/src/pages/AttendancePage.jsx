@@ -19,6 +19,7 @@ import AtriaPortalSyncModal from '../components/AtriaPortalSyncModal';
 import TimetableImporterModal from '../components/TimetableImporterModal';
 import FeatureHint from '../components/FeatureHint';
 import { getCurrentWeekHolidays } from '../data/academicCalendar';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DAY_SHORT = {
@@ -56,14 +57,6 @@ function isLabSubject(sub) {
 
 export default function AttendancePage() {
   const { user } = useAuth();
-  const [attendance, setAttendance] = useState(null);
-  const [timetable, setTimetable] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [syncModalOpen, setSyncModalOpen] = useState(false);
-  const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
-  const [syncMessage, setSyncMessage] = useState('');
-  const [importerOpen, setImporterOpen] = useState(false);
-
   const isAdminUser =
     user?.role === 'admin' ||
     ['neel_dev', 'neel', 'neel_cse22'].includes(user?.username);
@@ -73,6 +66,19 @@ export default function AttendancePage() {
   const [viewDept, setViewDept] = useState(user?.department || 'Computer Science and Engineering');
   const [viewSem, setViewSem] = useState(user?.semester || 'V');
   const [viewSec, setViewSec] = useState(user?.section || 'C');
+
+  const initialAttParams = isAdminUser && viewDept
+    ? `?department=${encodeURIComponent(viewDept)}&semester=${encodeURIComponent(viewSem)}&section=${encodeURIComponent(viewSec)}`
+    : '';
+  const initialAttCache = getTabCache(`attendance_${initialAttParams || 'default'}`);
+
+  const [attendance, setAttendance] = useState(() => initialAttCache?.attendance || null);
+  const [timetable, setTimetable] = useState(() => initialAttCache?.timetable || null);
+  const [loading, setLoading] = useState(() => !initialAttCache);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
+  const [syncMessage, setSyncMessage] = useState('');
+  const [importerOpen, setImporterOpen] = useState(false);
 
   // Day-of-Week selector (defaults to current day of the week)
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -90,12 +96,24 @@ export default function AttendancePage() {
         ? `?department=${encodeURIComponent(targetDept)}&semester=${encodeURIComponent(targetSem)}&section=${encodeURIComponent(targetSec)}`
         : '';
 
+      const cacheKey = `attendance_${ttParams || 'default'}`;
+      const cached = getTabCache(cacheKey);
+      if (cached) {
+        setAttendance(cached.attendance);
+        setTimetable(cached.timetable);
+        setLoading(false);
+      }
+
       const [attRes, timeRes] = await Promise.all([
         api.get('/attendance'),
         api.get(`/attendance/timetable${ttParams}`)
       ]);
       setAttendance(attRes.data);
       setTimetable(timeRes.data.timetable);
+      setTabCache(cacheKey, {
+        attendance: attRes.data,
+        timetable: timeRes.data.timetable
+      });
     } catch (err) {
       console.error(err);
     } finally {

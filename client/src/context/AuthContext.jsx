@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import api from '../services/api';
+import { clearAllTabCaches } from '../utils/tabCache';
 
 const AuthContext = createContext(null);
 
@@ -187,12 +188,7 @@ export function AuthProvider({ children }) {
     setUser(null);
     localStorage.removeItem('campuscircle_token');
     localStorage.removeItem('campuscircle_user');
-    try {
-      sessionStorage.removeItem('campuscircle_cache_feed_v1');
-      sessionStorage.removeItem('campuscircle_cache_dashboard_v1');
-    } catch {
-      // ignore storage errors
-    }
+    clearAllTabCaches();
   };
 
   const requireAuthForAction = (reason = 'Sign in or register to interact with CampusCircle.') => {

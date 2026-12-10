@@ -20,6 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import api, { resolveAssetUrl } from '../services/api';
 import ShareSheetModal from '../components/ShareSheetModal';
 import { DashboardBannerSkeleton } from '../components/SkeletonCards';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 const SuperAdminModal = lazy(() => import('../components/SuperAdminModal'));
 
@@ -29,15 +30,7 @@ export default function DashboardPage() {
   const focusedEventId = searchParams.get('event');
   const [showAdminModal, setShowAdminModal] = useState(false);
 
-  const initialCachedDash = (() => {
-    if (!isAuthenticated) return null;
-    try {
-      const raw = sessionStorage.getItem('campuscircle_cache_dashboard_v1');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  })();
+  const initialCachedDash = isAuthenticated ? getTabCache('dashboard_v1') : null;
 
   // Happening on Campus State + Horizontal Swipe State
   const [events, setEvents] = useState(() => initialCachedDash?.events || []);
@@ -176,18 +169,11 @@ export default function DashboardPage() {
         setFeaturedListings(nextFeatured);
         if (nextSchedule) setExamSchedule(nextSchedule);
         if (isAuthenticated) {
-          try {
-            sessionStorage.setItem(
-              'campuscircle_cache_dashboard_v1',
-              JSON.stringify({
-                events: nextEvents,
-                featuredListings: nextFeatured,
-                schedule: nextSchedule
-              })
-            );
-          } catch {
-            // ignore storage errors
-          }
+          setTabCache('dashboard_v1', {
+            events: nextEvents,
+            featuredListings: nextFeatured,
+            schedule: nextSchedule
+          });
         }
       })
       .catch(() => {})

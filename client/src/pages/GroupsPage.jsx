@@ -15,18 +15,22 @@ import {
   Sparkles
 } from 'lucide-react';
 import api from '../services/api';
+import { getTabCache, setTabCache } from '../utils/tabCache';
 
 export default function GroupsPage() {
   const { onOpenCreateGroup } = useOutletContext();
-  const [groups, setGroups] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialGroupsCache = getTabCache('groups_my');
+  const [groups, setGroups] = useState(() => initialGroupsCache?.groups || []);
+  const [loading, setLoading] = useState(() => !initialGroupsCache);
   const [filterCategory, setFilterCategory] = useState('All'); // 'All' | 'Academic' | 'Club' | 'Unread'
   const [searchQuery, setSearchQuery] = useState('');
 
   const loadGroups = async () => {
     try {
       const res = await api.get('/groups?my=true');
-      setGroups(res.data.groups || []);
+      const nextGroups = res.data.groups || [];
+      setGroups(nextGroups);
+      setTabCache('groups_my', { groups: nextGroups });
     } catch (err) {
       console.error('Failed to load groups:', err);
     } finally {

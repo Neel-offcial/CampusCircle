@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import {
   LayoutGrid,
@@ -13,6 +13,8 @@ import Sidebar, { SidebarContent } from './Sidebar';
 import Navbar from './Navbar';
 import EduVerificationModal from './EduVerificationModal';
 import CreateGroupModal from './CreateGroupModal';
+import { FeedPostSkeleton } from './SkeletonCards';
+import { preloadRouteChunk } from '../utils/routeLoaders';
 
 export default function Layout() {
   const [isVerifyOpen, setIsVerifyOpen] = useState(false);
@@ -76,7 +78,9 @@ export default function Layout() {
         />
 
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8">
-          <Outlet context={{ searchQuery, onOpenCreateGroup: () => setIsCreateGroupOpen(true) }} />
+          <Suspense fallback={<FeedPostSkeleton count={2} />}>
+            <Outlet context={{ searchQuery, onOpenCreateGroup: () => setIsCreateGroupOpen(true) }} />
+          </Suspense>
         </main>
       </div>
 
@@ -86,6 +90,8 @@ export default function Layout() {
           to="/"
           end
           data-tour="home-feed"
+          onTouchStart={() => preloadRouteChunk('/')}
+          onMouseEnter={() => preloadRouteChunk('/')}
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
@@ -98,6 +104,8 @@ export default function Layout() {
         <NavLink
           to="/my-tab"
           data-tour="academic-resources"
+          onTouchStart={() => preloadRouteChunk('/my-tab')}
+          onMouseEnter={() => preloadRouteChunk('/my-tab')}
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
@@ -109,6 +117,8 @@ export default function Layout() {
         </NavLink>
         <NavLink
           to="/gpa-predictor"
+          onTouchStart={() => preloadRouteChunk('/gpa-predictor')}
+          onMouseEnter={() => preloadRouteChunk('/gpa-predictor')}
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
@@ -120,6 +130,8 @@ export default function Layout() {
         </NavLink>
         <NavLink
           to="/attendance"
+          onTouchStart={() => preloadRouteChunk('/attendance')}
+          onMouseEnter={() => preloadRouteChunk('/attendance')}
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
@@ -132,6 +144,8 @@ export default function Layout() {
         <NavLink
           to="/groups"
           data-tour="clubs-groups"
+          onTouchStart={() => preloadRouteChunk('/groups')}
+          onMouseEnter={() => preloadRouteChunk('/groups')}
           className={({ isActive }) =>
             `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-[10px] font-bold transition-colors ${
               isActive ? 'text-indigo-600 dark:text-indigo-400 font-black' : 'text-slate-500 dark:text-slate-400'
