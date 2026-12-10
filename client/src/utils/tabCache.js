@@ -91,7 +91,10 @@ export function scheduleAppPrefetch({ isAuthenticated, user }) {
           setTabCache('dashboard_v1', {
             events: res.data.events || [],
             featuredListings: (res.data.featuredListings || []).slice(0, 4),
-            schedule: res.data.schedule || null
+            schedule: res.data.schedule || null,
+            scheduleAvailable: res.data.scheduleAvailable ?? true,
+            hasRequestedTimetable: Boolean(res.data.hasRequestedTimetable),
+            nextTheory: res.data.nextTheory || null
           });
         }),
       !getTabCache('marketplace_all__recent') &&

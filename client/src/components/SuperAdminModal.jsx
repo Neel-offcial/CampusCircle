@@ -41,6 +41,9 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [message, setMessage] = useState('');
   const [showTimetableEditor, setShowTimetableEditor] = useState(false);
   const [syncingDocId, setSyncingDocId] = useState(null);
+  const [uploadMode, setUploadMode] = useState('timetable'); // 'timetable' | 'exam_circular'
+  const [examCircularType, setExamCircularType] = useState('auto'); // 'auto' | 'theory_ia' | 'see' | 'lab_ia'
+  const [timetableRequests, setTimetableRequests] = useState([]);
 
   // Sync tab when initialTab changes or modal opens
   useEffect(() => {
@@ -83,8 +86,12 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
         setModItems(res.data.items || []);
         setModAuditLogs(res.data.auditLogs || []);
       } else {
-        const res = await api.get('/admin/academic-documents');
-        setDocuments(res.data.documents || []);
+        const [resDocs, resReqs] = await Promise.all([
+          api.get('/admin/academic-documents'),
+          api.get('/exams/requests').catch(() => ({ data: { requests: [] } }))
+        ]);
+        setDocuments(resDocs.data.documents || []);
+        setTimetableRequests(resReqs.data.requests || []);
       }
     } catch (err) {
       console.error('[Admin] Load data error:', err);
@@ -130,6 +137,25 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
     setMessage('');
 
     try {
+      if (uploadMode === 'exam_circular') {
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('examType', examCircularType);
+        formData.append('department', uploadData.department);
+        formData.append('semester', uploadData.semester === 'All Semesters' ? 'V' : uploadData.semester);
+        formData.append('academicYear', uploadData.academicYear);
+
+        const res = await api.post('/exams/parse-circular', formData, {
+          headers: { 'Content-Type': 'multipart/form-data' }
+        });
+
+        setMessage(res.data.message);
+        setSelectedFile(null);
+        setUploadData({ ...uploadData, title: '' });
+        loadAdminData();
+        return;
+      }
+
       if (uploadData.type === 'timetable' && uploadData.autoParseInteractive) {
         const formData = new FormData();
         formData.append('file', selectedFile);
@@ -663,12 +689,79 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
               )}
             </div>
           ) : (
-            /* TAB 3: ADMIN-ONLY TIMETABLE PDF EXTRACTOR (NEVER CIRCULAR OR ANNOUNCEMENT) */
+            /* TAB 3: ADMIN-ONLY TIMETABLE & IA/SEE CIRCULAR EXTRACTOR */
             <div className="space-y-4">
+              {timetableRequests.filter((r) => r.status === 'pending').length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800/70 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
+                      Student Timetable Requests ({timetableRequests.filter((r) => r.status === 'pending').length} Pending)
+                    </span>
+                  </div>
+                  <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                    {timetableRequests
+                      .filter((r) => r.status === 'pending')
+                      .map((req) => (
+                        <div
+                          key={req._id}
+                          className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="min-w-0 truncate">
+                            <span className="font-bold text-slate-900 dark:text-white">Sem {req.semester}</span>
+                            <span className="text-slate-500"> · {req.department} · by @{req.requesterUsername}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUploadMode('exam_circular');
+                              setUploadData((prev) => ({
+                                ...prev,
+                                semester: req.semester,
+                                department: req.department || 'All Departments'
+                              }));
+                            }}
+                            className="px-2 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-[10px] shrink-0"
+                          >
+                            Upload Now
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               <form onSubmit={handleFileUpload} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-3">
-                <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
-                  Upload Class Timetable (Admin Only — Never Published as Circular)
-                </h4>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                    {uploadMode === 'exam_circular'
+                      ? 'Upload IA / SEE Exam Circular (PDF or Image)'
+                      : 'Upload Class Timetable (Admin Only)'}
+                  </h4>
+                  <div className="flex rounded-xl bg-slate-200/80 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setUploadMode('timetable')}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        uploadMode === 'timetable'
+                          ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-white shadow-xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      Class Timetable
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUploadMode('exam_circular')}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        uploadMode === 'exam_circular'
+                          ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-white shadow-xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      IA / SEE Circular
+                    </button>
+                  </div>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
@@ -680,7 +773,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                       onChange={(e) => setUploadData({ ...uploadData, department: e.target.value })}
                       className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
                     >
-                      <option value="All Departments">All Departments (Auto-Detect Pages)</option>
+                      <option value="All Departments">All Departments (Auto-Detect / Semester-Wide)</option>
                       <option value="Computer Science and Engineering">Computer Science & Engineering (CSE)</option>
                       <option value="Computer Science and Design">Computer Science & Design (CSD)</option>
                       <option value="Information Science and Engineering">Information Science & Engineering (ISE)</option>
@@ -691,14 +784,27 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
 
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                      Document Type
+                      {uploadMode === 'exam_circular' ? 'Circular Exam Type' : 'Document Type'}
                     </label>
-                    <input
-                      type="text"
-                      readOnly
-                      value="Class Timetable (PDF/Image)"
-                      className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-300"
-                    />
+                    {uploadMode === 'exam_circular' ? (
+                      <select
+                        value={examCircularType}
+                        onChange={(e) => setExamCircularType(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                      >
+                        <option value="auto">Auto-Detect (CIE / IA / SEE)</option>
+                        <option value="theory_ia">Theory IA (CIE I / II / III)</option>
+                        <option value="see">Semester End Exam (SEE)</option>
+                        <option value="lab_ia">Lab IA Schedule</option>
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        readOnly
+                        value="Class Timetable (PDF/Image)"
+                        className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-semibold text-slate-600 dark:text-slate-300"
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -781,11 +887,15 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
 
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
-                    {uploadData.type === 'timetable' ? 'Select Timetable PDF or Image' : 'Select Official PDF File'}
+                    {uploadMode === 'exam_circular'
+                      ? 'Select IA or SEE Circular PDF / Image'
+                      : uploadData.type === 'timetable'
+                      ? 'Select Timetable PDF or Image'
+                      : 'Select Official PDF File'}
                   </label>
                   <input
                     type="file"
-                    accept={uploadData.type === 'timetable' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.pdf'}
+                    accept={uploadMode === 'exam_circular' || uploadData.type === 'timetable' ? '.pdf,.png,.jpg,.jpeg,.webp' : '.pdf'}
                     onChange={(e) => setSelectedFile(e.target.files[0] || null)}
                     className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-purple-100 file:text-purple-700 dark:file:bg-purple-950 dark:file:text-purple-300 hover:file:bg-purple-200 cursor-pointer"
                   />
@@ -797,7 +907,15 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs shadow-md shadow-purple-500/20 disabled:opacity-50 transition-colors flex items-center justify-center gap-1.5"
                 >
                   <Upload size={14} />
-                  <span>{uploading ? 'Extracting Timetable...' : 'Upload & Extract Timetable'}</span>
+                  <span>
+                    {uploading
+                      ? uploadMode === 'exam_circular'
+                        ? 'Extracting IA / SEE Circular...'
+                        : 'Extracting Timetable...'
+                      : uploadMode === 'exam_circular'
+                      ? 'Extract & Publish IA / SEE Schedule'
+                      : 'Upload & Extract Timetable'}
+                  </span>
                 </button>
               </form>
 

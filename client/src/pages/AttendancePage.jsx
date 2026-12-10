@@ -11,7 +11,8 @@ import {
   Utensils,
   FileText,
   ExternalLink,
-  Upload
+  Upload,
+  Send
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -79,6 +80,25 @@ export default function AttendancePage() {
   const [selectedSubject, setSelectedSubject] = useState(null); // For Planner modal
   const [syncMessage, setSyncMessage] = useState('');
   const [importerOpen, setImporterOpen] = useState(false);
+  const [requestingClassTt, setRequestingClassTt] = useState(false);
+  const [requestedClassTt, setRequestedClassTt] = useState(false);
+
+  const handleRequestClassTimetable = async () => {
+    setRequestingClassTt(true);
+    try {
+      await api.post('/exams/request-timetable', {
+        semester: timetable?.semester || user?.semester || '',
+        department: timetable?.department || user?.department || '',
+        section: timetable?.section || user?.section || '',
+        examType: 'Class Timetable'
+      });
+      setRequestedClassTt(true);
+    } catch {
+      // ignore error quietly
+    } finally {
+      setRequestingClassTt(false);
+    }
+  };
 
   // Day-of-Week selector (defaults to current day of the week)
   const todayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
@@ -523,9 +543,28 @@ export default function AttendancePage() {
                 : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
             }`}>
               {timetable?.isPlaceholder ? (
-                <p className="text-xs">
-                  No interactive timetable published yet for {timetable.department} • Sem {timetable.semester} • Sec {timetable.section}. Ask your CR or Admin to upload the timetable PDF.
-                </p>
+                <div className="space-y-3 py-1">
+                  <p className="text-xs">
+                    No interactive timetable published yet for <strong>{timetable.department}</strong> • Sem{' '}
+                    <strong>{timetable.semester}</strong> • Sec <strong>{timetable.section}</strong>.
+                  </p>
+                  {requestedClassTt ? (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                      <CheckCircle2 size={13} />
+                      <span>Timetable Request Sent ✓</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={requestingClassTt}
+                      onClick={handleRequestClassTimetable}
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-colors"
+                    >
+                      <Send size={12} />
+                      <span>{requestingClassTt ? 'Sending Request...' : 'Request Timetable'}</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 <>
                   <p className="text-sm font-bold text-emerald-800 dark:text-emerald-200">

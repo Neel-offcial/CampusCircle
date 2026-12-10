@@ -32,6 +32,7 @@ export const COLLECTION_TABLES = {
   marketplaceConversations: 'marketplace_conversations',
   timetables: 'timetables',
   notifications: 'notifications',
+  timetableRequests: 'timetable_requests',
   confessionReports: 'confession_reports',
   confessionSuspensions: 'confession_suspensions',
   confessionAuditLogs: 'confession_audit_logs'

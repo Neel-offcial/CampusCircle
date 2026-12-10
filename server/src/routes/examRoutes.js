@@ -1,13 +1,31 @@
 import express from 'express';
-import { getExamSchedule, updateLabIaSchedule } from '../controllers/examController.js';
-import { authenticate, requireCR } from '../middleware/auth.js';
+import multer from 'multer';
+import {
+  getExamSchedule,
+  updateLabIaSchedule,
+  requestTimetable,
+  getTimetableRequests,
+  uploadAndParseExamCircular
+} from '../controllers/examController.js';
+import { authenticate, requireCR, requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 15 * 1024 * 1024 }
+});
 
 router.use(authenticate);
 
 // Read exam schedule (Theory IA, Lab IA, SEE)
 router.get('/schedule', getExamSchedule);
+
+// Request missing semester timetable
+router.post('/request-timetable', requestTimetable);
+
+// Admin: view pending student requests & parse IA/SEE circular PDF/image
+router.get('/requests', requireAdmin, getTimetableRequests);
+router.post('/parse-circular', requireAdmin, memoryUpload.single('file'), uploadAndParseExamCircular);
 
 // Update Lab IA schedule (CR or Admin only, strictly section scoped)
 router.put('/lab-ia', requireCR, updateLabIaSchedule);

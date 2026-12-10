@@ -460,7 +460,10 @@ export async function getDashboardBootstrap(req, res) {
     res.json({
       events,
       featuredListings: listings.slice(0, 4),
-      schedule: examData?.schedule || null
+      schedule: examData?.schedule || null,
+      scheduleAvailable: examData ? Boolean(examData.scheduleAvailable) : true,
+      hasRequestedTimetable: Boolean(examData?.hasRequestedTimetable),
+      nextTheory: examData?.nextTheory || null
     });
   } catch (err) {
     console.error('[Feed] Dashboard bootstrap error:', err);
