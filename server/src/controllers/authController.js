@@ -77,15 +77,20 @@ export async function initiateRegistration(req, res) {
       expiresAt
     });
 
-    // Send email via Nodemailer
+    // Send email via configured provider (HTTPS API or SMTP)
     const emailRes = await sendRegistrationOtp(cleanEmail, otp, fullName);
+    if (!emailRes.delivered) {
+      pendingRegistrations.delete(cleanEmail);
+      return res.status(503).json({
+        message: 'Unable to send OTP email right now (server email delivery failed). Please try again shortly or notify the administrator.',
+        deliveryMode: emailRes.mode || 'failed'
+      });
+    }
 
     res.json({
-      message: emailRes.mode === 'smtp'
-        ? `Verification code delivered to ${cleanEmail}. Please check your inbox.`
-        : `Verification code sent to ${cleanEmail}. Please check your inbox.`,
+      message: `Verification code delivered to ${cleanEmail}. Please check your inbox (and spam folder).`,
       previewUrl: emailRes.mode === 'ethereal' ? (emailRes.previewUrl || null) : null,
-      deliveryMode: emailRes.mode || 'console',
+      deliveryMode: emailRes.mode || 'smtp',
       email: cleanEmail
     });
   } catch (err) {
@@ -361,11 +366,18 @@ export async function sendEduOtp(req, res) {
     });
 
     const emailRes = await sendRegistrationOtp(cleanEmail, otp, req.user.fullName);
+    if (!emailRes.delivered) {
+      pendingOtps.delete(req.user._id);
+      return res.status(503).json({
+        message: 'Unable to send verification code right now (server email delivery failed). Please try again shortly.',
+        deliveryMode: emailRes.mode || 'failed'
+      });
+    }
 
     res.json({
       message: `Verification code sent to ${cleanEmail}. Please check your inbox.`,
       previewUrl: emailRes.mode === 'ethereal' ? (emailRes.previewUrl || null) : null,
-      deliveryMode: emailRes.mode || 'console',
+      deliveryMode: emailRes.mode || 'smtp',
       expiresInMinutes: 10
     });
   } catch (err) {
