@@ -83,7 +83,8 @@ export async function initiateRegistration(req, res) {
       pendingRegistrations.delete(cleanEmail);
       return res.status(503).json({
         message: 'Unable to send OTP email right now (server email delivery failed). Please try again shortly or notify the administrator.',
-        deliveryMode: emailRes.mode || 'failed'
+        deliveryMode: emailRes.mode || 'failed',
+        reason: emailRes.error || undefined
       });
     }
 
@@ -370,7 +371,8 @@ export async function sendEduOtp(req, res) {
       pendingOtps.delete(req.user._id);
       return res.status(503).json({
         message: 'Unable to send verification code right now (server email delivery failed). Please try again shortly.',
-        deliveryMode: emailRes.mode || 'failed'
+        deliveryMode: emailRes.mode || 'failed',
+        reason: emailRes.error || undefined
       });
     }
 

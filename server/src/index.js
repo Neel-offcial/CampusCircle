@@ -28,6 +28,7 @@ import notificationRoutes from './routes/notificationRoutes.js';
 import shareRoutes from './routes/shareRoutes.js';
 import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
 import { isObjectStorageEnabled, getPublicObjectUrl, STORAGE_BUCKET } from './services/storageService.js';
+import { getEmailProviderStatus } from './services/emailService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,6 +182,7 @@ app.get('/api/health', (req, res) => {
     version: '1.0.0',
     database: db.isPostgres ? 'neon-postgres' : 'local-json',
     storage: isObjectStorageEnabled() ? `neon-object-storage (${STORAGE_BUCKET})` : 'local-disk',
+    email: getEmailProviderStatus(),
     timestamp: new Date().toISOString()
   });
 });

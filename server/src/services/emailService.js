@@ -72,6 +72,18 @@ async function initTransporter() {
 
 initTransporter();
 
+export function getEmailProviderStatus() {
+  const brevoKey = process.env.BREVO_API_KEY?.trim() || '';
+  return {
+    brevoConfigured: Boolean(brevoKey),
+    brevoKeyFormatValid: Boolean(brevoKey && brevoKey.startsWith('xkeysib-')),
+    brevoSenderConfigured: Boolean(process.env.BREVO_SENDER_EMAIL?.trim()),
+    resendConfigured: Boolean(process.env.RESEND_API_KEY?.trim()),
+    webhookConfigured: Boolean(process.env.EMAIL_WEBHOOK_URL?.trim()),
+    smtpConfigured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS)
+  };
+}
+
 /**
  * Shared delivery pipeline:
  * 1. Brevo HTTP API (port 443 HTTPS — works on Render Free Tier)
@@ -85,34 +97,42 @@ async function deliverEmail({ to, fromName = 'CampusCircle Atria', subject, html
     process.env.RESEND_FROM_EMAIL?.trim() ||
     process.env.SMTP_USER?.trim() ||
     'campuscircle.atria@gmail.com';
+  let lastProviderError = '';
 
   // 1. Brevo HTTPS API
   const brevoKey = process.env.BREVO_API_KEY?.trim();
   if (brevoKey) {
-    try {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: {
-          'api-key': brevoKey,
-          'Content-Type': 'application/json',
-          Accept: 'application/json'
-        },
-        body: JSON.stringify({
-          sender: { name: fromName, email: senderEmail },
-          to: [{ email: to }],
-          subject,
-          htmlContent: html
-        }),
-        signal: AbortSignal.timeout(10000)
-      });
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        return { success: true, delivered: true, mode: 'brevo', messageId: data.messageId || null };
+    if (brevoKey.startsWith('xsmtpsib-')) {
+      lastProviderError = 'BREVO_API_KEY is an SMTP password (xsmtpsib-), expected REST API key starting with xkeysib-.';
+      console.error('[Email Service]', lastProviderError);
+    } else {
+      try {
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': brevoKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            sender: { name: fromName, email: senderEmail },
+            to: [{ email: to }],
+            subject,
+            htmlContent: html
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          return { success: true, delivered: true, mode: 'brevo', messageId: data.messageId || null };
+        }
+        const errText = await res.text();
+        lastProviderError = `Brevo ${res.status}: ${errText.slice(0, 220)}`;
+        console.error('[Email Service] Brevo API failed:', res.status, errText.slice(0, 220));
+      } catch (err) {
+        lastProviderError = `Brevo request error: ${err.message}`;
+        console.error('[Email Service] Brevo API error:', err.message);
       }
-      const errText = await res.text();
-      console.error('[Email Service] Brevo API failed:', res.status, errText.slice(0, 200));
-    } catch (err) {
-      console.error('[Email Service] Brevo API error:', err.message);
     }
   }
 
@@ -140,8 +160,10 @@ async function deliverEmail({ to, fromName = 'CampusCircle Atria', subject, html
         return { success: true, delivered: true, mode: 'resend', messageId: data.id || null };
       }
       const errText = await res.text();
-      console.error('[Email Service] Resend API failed:', res.status, errText.slice(0, 200));
+      lastProviderError = `Resend ${res.status}: ${errText.slice(0, 220)}`;
+      console.error('[Email Service] Resend API failed:', res.status, errText.slice(0, 220));
     } catch (err) {
+      lastProviderError = `Resend request error: ${err.message}`;
       console.error('[Email Service] Resend API error:', err.message);
     }
   }
@@ -166,8 +188,10 @@ async function deliverEmail({ to, fromName = 'CampusCircle Atria', subject, html
         return { success: true, delivered: true, mode: 'webhook' };
       }
       const errText = await res.text();
-      console.error('[Email Service] Webhook relay failed:', res.status, errText.slice(0, 200));
+      lastProviderError = `Webhook ${res.status}: ${errText.slice(0, 220)}`;
+      console.error('[Email Service] Webhook relay failed:', res.status, errText.slice(0, 220));
     } catch (err) {
+      lastProviderError = `Webhook error: ${err.message}`;
       console.error('[Email Service] Webhook relay error:', err.message);
     }
   }
@@ -182,7 +206,9 @@ async function deliverEmail({ to, fromName = 'CampusCircle Atria', subject, html
       success: false,
       delivered: false,
       mode: 'failed',
-      error: 'No HTTPS email provider (BREVO_API_KEY / RESEND_API_KEY / EMAIL_WEBHOOK_URL) or working SMTP configured.'
+      error:
+        lastProviderError ||
+        'No HTTPS email provider (BREVO_API_KEY / RESEND_API_KEY / EMAIL_WEBHOOK_URL) or working SMTP configured.'
     };
   }
 
@@ -216,7 +242,7 @@ async function deliverEmail({ to, fromName = 'CampusCircle Atria', subject, html
     return {
       success: false,
       delivered: false,
-      error: err.message,
+      error: lastProviderError || err.message,
       mode: 'failed'
     };
   }
