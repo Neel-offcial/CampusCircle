@@ -14,9 +14,40 @@ function getHmacSecret() {
 }
 
 function getNormalizedPublicKeyPem() {
-  const raw = process.env.CONFESSION_ADMIN_PUBLIC_KEY || '';
-  if (!raw.trim()) return '';
-  return raw.replace(/\\n/g, '\n').trim();
+  let raw = String(process.env.CONFESSION_ADMIN_PUBLIC_KEY || '').trim();
+  if (!raw) return '';
+
+  // Strip accidental surrounding quotes from dashboard env inputs
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+    raw = raw.slice(1, -1).trim();
+  }
+
+  raw = raw.replace(/\\n/g, '\n').replace(/\r/g, '');
+
+  // Handle standard SPKI PEM even if newlines were flattened into spaces by web inputs
+  const spkiMatch = raw.match(/-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/);
+  if (spkiMatch) {
+    const b64 = spkiMatch[1].replace(/\s+/g, '');
+    const lines = b64.match(/.{1,64}/g) || [];
+    return `-----BEGIN PUBLIC KEY-----\n${lines.join('\n')}\n-----END PUBLIC KEY-----`;
+  }
+
+  // Handle PKCS#1 RSA PUBLIC KEY if provided
+  const rsaMatch = raw.match(/-----BEGIN RSA PUBLIC KEY-----([\s\S]*?)-----END RSA PUBLIC KEY-----/);
+  if (rsaMatch) {
+    const b64 = rsaMatch[1].replace(/\s+/g, '');
+    const lines = b64.match(/.{1,64}/g) || [];
+    return `-----BEGIN RSA PUBLIC KEY-----\n${lines.join('\n')}\n-----END RSA PUBLIC KEY-----`;
+  }
+
+  // Handle raw base64 SPKI body without PEM header/footer
+  const compact = raw.replace(/\s+/g, '');
+  if (/^[A-Za-z0-9+/=]+$/.test(compact) && compact.length > 100) {
+    const lines = compact.match(/.{1,64}/g) || [];
+    return `-----BEGIN PUBLIC KEY-----\n${lines.join('\n')}\n-----END PUBLIC KEY-----`;
+  }
+
+  return raw.trim();
 }
 
 export function isOfflineIdentityEncryptionConfigured() {
