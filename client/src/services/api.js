@@ -24,10 +24,18 @@ export function resolveAssetUrl(url) {
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 35000,
   headers: {
     'Content-Type': 'application/json'
   }
 });
+
+let prewarmed = false;
+export function prewarmApi() {
+  if (prewarmed || !API_ORIGIN || typeof fetch === 'undefined') return;
+  prewarmed = true;
+  fetch(`${API_BASE_URL}/health`, { mode: 'cors', cache: 'no-store' }).catch(() => {});
+}
 
 // Request interceptor to attach JWT token (or short-lived guest preview token)
 api.interceptors.request.use(
@@ -46,10 +54,31 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor for session expiration
+// Response interceptor for cold-start retries on idempotent GETs & session expiration
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error?.config;
+    const method = String(config?.method || 'get').toLowerCase();
+    const status = error?.response?.status;
+    const isTransientWakeError =
+      !error?.response || status === 502 || status === 503 || status === 504;
+
+    if (
+      config &&
+      (method === 'get' || method === 'head') &&
+      isTransientWakeError &&
+      error?.code !== 'ERR_CANCELED'
+    ) {
+      config.__retryCount = config.__retryCount || 0;
+      if (config.__retryCount < 2) {
+        config.__retryCount += 1;
+        const delayMs = config.__retryCount * 1500;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        return api(config);
+      }
+    }
+
     if (error.response && error.response.status === 401) {
       const code = error.response?.data?.code;
       const hadToken = Boolean(localStorage.getItem('campuscircle_token'));

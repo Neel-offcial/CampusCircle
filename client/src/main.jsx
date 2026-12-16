@@ -5,7 +5,10 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { SocketProvider } from './context/SocketContext';
+import { prewarmApi } from './services/api';
 import './index.css';
+
+prewarmApi();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

@@ -17,17 +17,28 @@ function getNormalizedPublicKeyPem() {
   let raw = String(process.env.CONFESSION_ADMIN_PUBLIC_KEY || '').trim();
   if (!raw) return '';
 
+  // Strip optional env assignment or label prefixes if copied directly from docs/terminal
+  raw = raw
+    .replace(/^CONFESSION_ADMIN_PUBLIC_KEY\s*=\s*/i, '')
+    .replace(/^PUBLIC(?:\s+KEY)?\s*:\s*/i, '')
+    .trim();
+
   // Strip accidental surrounding quotes from dashboard env inputs
-  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+  while ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     raw = raw.slice(1, -1).trim();
   }
 
-  raw = raw.replace(/\\n/g, '\n').replace(/\r/g, '');
+  raw = raw.replace(/\\\\n/g, '\n').replace(/\\n/g, '\n').replace(/\\r/g, '').replace(/\r/g, '');
+
+  // Guard against accidentally pasting a private key onto the server
+  if (/-----BEGIN(?: RSA| EC)? PRIVATE KEY-----/i.test(raw)) {
+    return 'INVALID_PRIVATE_KEY_ON_SERVER';
+  }
 
   // Handle standard SPKI PEM even if newlines were flattened into spaces by web inputs
   const spkiMatch = raw.match(/-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/);
   if (spkiMatch) {
-    const b64 = spkiMatch[1].replace(/\s+/g, '');
+    const b64 = spkiMatch[1].replace(/[^A-Za-z0-9+/=]/g, '');
     const lines = b64.match(/.{1,64}/g) || [];
     return `-----BEGIN PUBLIC KEY-----\n${lines.join('\n')}\n-----END PUBLIC KEY-----`;
   }
@@ -35,7 +46,7 @@ function getNormalizedPublicKeyPem() {
   // Handle PKCS#1 RSA PUBLIC KEY if provided
   const rsaMatch = raw.match(/-----BEGIN RSA PUBLIC KEY-----([\s\S]*?)-----END RSA PUBLIC KEY-----/);
   if (rsaMatch) {
-    const b64 = rsaMatch[1].replace(/\s+/g, '');
+    const b64 = rsaMatch[1].replace(/[^A-Za-z0-9+/=]/g, '');
     const lines = b64.match(/.{1,64}/g) || [];
     return `-----BEGIN RSA PUBLIC KEY-----\n${lines.join('\n')}\n-----END RSA PUBLIC KEY-----`;
   }
@@ -50,8 +61,57 @@ function getNormalizedPublicKeyPem() {
   return raw.trim();
 }
 
+function resolveAdminPublicKeyObject() {
+  const normalized = getNormalizedPublicKeyPem();
+  if (!normalized) {
+    throw new Error('CONFESSION_ADMIN_PUBLIC_KEY is not configured on the server.');
+  }
+  if (normalized === 'INVALID_PRIVATE_KEY_ON_SERVER') {
+    throw new Error('Private key detected in CONFESSION_ADMIN_PUBLIC_KEY. Store ONLY the PUBLIC key on the server.');
+  }
+  try {
+    return crypto.createPublicKey(normalized);
+  } catch (pemErr) {
+    // Fallback: try interpreting base64 payload directly as DER (SPKI or PKCS1)
+    const strippedB64 = normalized
+      .replace(/-----BEGIN [^-]+-----/g, '')
+      .replace(/-----END [^-]+-----/g, '')
+      .replace(/[^A-Za-z0-9+/=]/g, '');
+    if (strippedB64.length > 80) {
+      const derBuf = Buffer.from(strippedB64, 'base64');
+      for (const type of ['spki', 'pkcs1']) {
+        try {
+          return crypto.createPublicKey({ key: derBuf, format: 'der', type });
+        } catch {
+          // continue
+        }
+      }
+    }
+    throw new Error(`Invalid CONFESSION_ADMIN_PUBLIC_KEY format (${pemErr.code || pemErr.message}).`);
+  }
+}
+
+export function getPublicKeyStatus() {
+  const raw = String(process.env.CONFESSION_ADMIN_PUBLIC_KEY || '').trim();
+  if (!raw) {
+    return { configured: false, valid: false, keyId: null, reason: 'missing' };
+  }
+  try {
+    const publicKeyObj = resolveAdminPublicKeyObject();
+    const keyId = crypto
+      .createHash('sha256')
+      .update(publicKeyObj.export({ type: 'spki', format: 'der' }))
+      .digest('hex')
+      .slice(0, 8)
+      .toUpperCase();
+    return { configured: true, valid: true, keyId, reason: 'ok' };
+  } catch (err) {
+    return { configured: true, valid: false, keyId: null, reason: err.message };
+  }
+}
+
 export function isOfflineIdentityEncryptionConfigured() {
-  return Boolean(getNormalizedPublicKeyPem());
+  return getPublicKeyStatus().valid;
 }
 
 /**
@@ -108,10 +168,7 @@ export function sanitizePublicAnonLabel(label = '') {
  * The private key is NEVER stored on the server, database, or frontend.
  */
 export function encryptIdentityToken(user, anonId) {
-  const publicKeyPem = getNormalizedPublicKeyPem();
-  if (!publicKeyPem) {
-    throw new Error('CONFESSION_ADMIN_PUBLIC_KEY is not configured on the server.');
-  }
+  const publicKeyObj = resolveAdminPublicKeyObject();
 
   const payload = {
     v: 1,
@@ -131,7 +188,6 @@ export function encryptIdentityToken(user, anonId) {
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(payload), 'utf8'), cipher.final()]);
   const authTag = cipher.getAuthTag();
 
-  const publicKeyObj = crypto.createPublicKey(publicKeyPem);
   const keyId = crypto
     .createHash('sha256')
     .update(publicKeyObj.export({ type: 'spki', format: 'der' }))

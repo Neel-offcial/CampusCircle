@@ -29,6 +29,7 @@ import shareRoutes from './routes/shareRoutes.js';
 import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
 import { isObjectStorageEnabled, getPublicObjectUrl, STORAGE_BUCKET } from './services/storageService.js';
 import { getEmailProviderStatus } from './services/emailService.js';
+import { getPublicKeyStatus } from './utils/confessionCrypto.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -174,17 +175,32 @@ setInterval(() => {
   checkAndDispatchAlerts().catch(err => console.error('[PushAlerts] Interval scan error:', err.message));
 }, 60 * 60 * 1000); // Check every hour
 
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.json({
+// Health check endpoint (fast shallow check for uptime pings; ?deep=true checks Postgres)
+app.get('/api/health', async (req, res) => {
+  const payload = {
     status: 'online',
     platform: 'CampusCircle API',
     version: '1.0.0',
+    uptimeSeconds: Math.round(process.uptime()),
     database: db.isPostgres ? 'neon-postgres' : 'local-json',
     storage: isObjectStorageEnabled() ? `neon-object-storage (${STORAGE_BUCKET})` : 'local-disk',
     email: getEmailProviderStatus(),
+    confessionsEncryption: getPublicKeyStatus(),
     timestamp: new Date().toISOString()
-  });
+  };
+
+  if (req.query.deep === 'true' && db.isPostgres && db.pool) {
+    try {
+      await db.pool.query('SELECT 1');
+      payload.databaseReachable = true;
+    } catch (err) {
+      payload.databaseReachable = false;
+      payload.databaseError = err.message;
+      return res.status(503).json({ ...payload, status: 'degraded' });
+    }
+  }
+
+  return res.json(payload);
 });
 
 // Global Error Handler
@@ -218,11 +234,20 @@ async function startServer() {
     await db.init();
 
     server.listen(CONFIG.PORT, () => {
+      const storageLabel = isObjectStorageEnabled()
+        ? `Neon Object Storage (${STORAGE_BUCKET})`
+        : `Local Ephemeral Disk (${CONFIG.UPLOAD_DIR})`;
+      const keyHealth = getPublicKeyStatus();
+      const keyLabel = keyHealth.valid
+        ? `Ready (KeyID: ${keyHealth.keyId})`
+        : `Not Ready (${keyHealth.reason})`;
+
       console.log(`======================================================`);
       console.log(`🚀 CampusCircle Server running on http://localhost:${CONFIG.PORT}`);
       console.log(`🗄️  Database: ${db.isPostgres ? 'Neon PostgreSQL (Cloud)' : 'Local JSON (db.json)'}`);
       console.log(`📡 Socket.IO real-time engine activated`);
-      console.log(`📁 Upload storage initialized at ${CONFIG.UPLOAD_DIR}`);
+      console.log(`📁 Media Storage: ${storageLabel}`);
+      console.log(`🔐 Confession Identity Key: ${keyLabel}`);
       console.log(`======================================================`);
     });
   } catch (err) {
