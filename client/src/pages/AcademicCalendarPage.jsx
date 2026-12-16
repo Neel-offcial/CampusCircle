@@ -55,9 +55,9 @@ function mapScheduleToExamEvents(sched) {
     })),
     ...(sched.labIa || []).map((l) => ({
       date: l.examDate,
-      title: `${l.name} (${l.batch})`,
+      title: l.batch && l.batch !== 'ALL' ? `${l.name} (${l.batch})` : l.name,
       category: 'exam',
-      description: `Lab IA — Batch ${l.batch}`
+      description: l.portions || (l.batch && l.batch !== 'ALL' ? `Lab IA — Batch ${l.batch}` : 'Lab Examination')
     })),
     ...(sched.seeSchedule?.exams || []).map((e) => ({
       date: e.examDate,
@@ -130,19 +130,19 @@ export default function AcademicCalendarPage() {
     for (let day = 1; day <= daysInMonth; day++) {
       const dateObj = new Date(viewYear, viewMonth, day);
       const iso = formatIsoDate(dateObj);
-      const holiday = getHolidayInfo(dateObj);
+      const holiday = getHolidayInfo(dateObj, examEvents);
       const dayEvents = filteredEvents.filter((e) => e.date === iso);
       cells.push({ day, iso, dateObj, holiday, events: dayEvents });
     }
     return cells;
-  }, [viewYear, viewMonth, filteredEvents]);
+  }, [viewYear, viewMonth, filteredEvents, examEvents]);
 
   const selectedDateObj = useMemo(() => {
     const [y, m, d] = selectedIso.split('-').map(Number);
     return new Date(y, m - 1, d);
   }, [selectedIso]);
 
-  const selectedHoliday = getHolidayInfo(selectedDateObj);
+  const selectedHoliday = getHolidayInfo(selectedDateObj, examEvents);
   const selectedDayEvents = allEvents.filter((e) => e.date === selectedIso);
 
   const monthEventsList = useMemo(() => {

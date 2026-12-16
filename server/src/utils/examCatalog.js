@@ -1,9 +1,14 @@
 export const V_SEM_CIE2_VERSION = 'v-sem-cie2-2026-12-08';
 export const V_SEM_SEE_VERSION = 'see-draft-2026-12-15';
+export const V_SEM_LAB_VERSION = 'v-sem-lab-2026-12-28';
 
 export const CODE_ALIASES = {
   BAICB501: 'BAINB501',
-  BSTQAB515A: 'BSTQB515A'
+  BSTQAB515A: 'BSTQB515A',
+  BACNSB502: 'BACNF502',
+  BCOVB515A: 'BCOVF515A',
+  BIAEB503: 'BIAEG503',
+  BAIMB501: 'BAIMI501'
 };
 
 // Official V Sem CIE-II Circular (Dec 21–24, 2026) — all branches
@@ -161,7 +166,7 @@ export const DEC_2026_SEE_BY_SEMESTER = {
   III: {
     commencingDate: '2027-01-21',
     allExams: III_SEM_SEE_ALL_EXAMS,
-    coreCodes: []
+    coreCodes: ['BBCOAB301', 'BBDSAB302', 'BBPDSB303', 'BBOPSB304', 'BBUHVK306', 'BBAPEK358']
   },
   I: {
     commencingDate: '2027-01-21',
@@ -169,3 +174,45 @@ export const DEC_2026_SEE_BY_SEMESTER = {
     coreCodes: []
   }
 };
+
+export const DEPARTMENT_SUBJECT_CODES = {
+  'Computer Science and Engineering': {
+    V: ['BEFMK506', 'BAINB501', 'BCNSB502', 'BIDAB503', 'BSTQB515A', 'BBFEK506', 'BPAEK559'],
+    III: ['BADDCB301', 'BADSAB302', 'BALAPB303', 'BAOPSB304', 'BAUHVK306', 'BBCOAB301', 'BBDSAB302', 'BBPDSB303', 'BBOPSB304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Computer Science and Design': {
+    V: ['BEFMK506', 'BAIMI501', 'BCNSB502', 'BIAEG503', 'BIDAB515', 'BBFEK506', 'BPAEK559'],
+    III: ['BBCOAF301', 'BBDSAF302', 'BBPDSF303', 'BBOPSF304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Artificial Intelligence and Machine Learning': {
+    V: ['BEFMK506', 'BAINB501', 'BACNF502', 'BIDAB503', 'BCOVB515A', 'BCOVF515A', 'BBFEK506', 'BPAEK559'],
+    III: ['BBDDCH301', 'BBDSAH302', 'BBPDSH303', 'BBOPSH304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Information Science and Engineering': {
+    V: ['BEFMK506', 'BMLGH501', 'BDCNI502', 'BDCNH502', 'BTOCI503', 'BTOCH503', 'BDMWI515A', 'BDEMH515A', 'BBFEK506', 'BPAEK559'],
+    III: ['BBDDCI301', 'BBDSAI302', 'BBPDSI303', 'BBOPSI304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Electronics and Communication Engineering': {
+    V: ['BEFMK506', 'BVLDC501', 'BDSPC502', 'BDIPC503', 'BPEVC515A', 'BIOTC515B', 'BIITC515B', 'BSYVC515D', 'BBFEK506', 'BPAEK559'],
+    III: ['BAADCC301', 'BADDVC302', 'BANEAC303', 'BAICSC304', 'BAUHVK306', 'BBALCC301', 'BBDSDC302', 'BBNEAC303', 'BBICSC304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Electrical and Electronics Engineering': {
+    V: ['BEFMK506', 'BDBME501', 'BOWJE502', 'BCCTE503', 'BPEVE515A', 'BIITE515B', 'BBDAE515C', 'BBFEK506', 'BPAEK559'],
+    III: ['BBALCC301', 'BBDSDC302', 'BBNEAC303', 'BBICSC304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Mechanical Engineering': {
+    V: ['BEFMK506', 'BDMED501', 'BKOMD502', 'BDTID503', 'BEHVD515C', 'BBFEK506', 'BPAEK559'],
+    III: ['BAMFJD301', 'BAMOMD302', 'BAFTND303', 'BAETDD304', 'BAUHVK306', 'BBMOMD301', 'BBAMTD302', 'BBFNTD303', 'BBSMSD304', 'BBUHVK306', 'BBAPEK358']
+  },
+  'Civil Engineering': {
+    V: ['BEFMK506', 'BDRSA501', 'BGTEA502', 'BIEHA503', 'BSWMA515C', 'BBFEK506', 'BPAEK559'],
+    III: ['BBSGTA301', 'BBMOSA302', 'BBBMCA303', 'BBEGIA304', 'BBUHVK306', 'BBAPEK358']
+  }
+};
+
+export function getDepartmentSubjectCodes(department, semester = 'V') {
+  const deptMap = DEPARTMENT_SUBJECT_CODES[department];
+  if (!deptMap) return new Set();
+  const codes = deptMap[String(semester || 'V').toUpperCase()] || [];
+  return new Set(codes.map((c) => c.toUpperCase()));
+}

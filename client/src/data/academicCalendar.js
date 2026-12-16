@@ -42,11 +42,19 @@ export function getEventsForDate(isoDate, extraEvents = []) {
   return all.filter((e) => e.date === isoDate);
 }
 
+// Saturdays coinciding with ASIP / SEE examination windows are working exam days, never 2nd/4th Saturday holidays.
+const EXAM_WORKING_SATURDAYS = new Set([
+  '2027-01-09',
+  '2027-01-23',
+  '2027-02-13'
+]);
+
 /**
  * Returns holiday metadata for a Date object if it falls on a Sunday,
- * 2nd/4th Saturday, or a declared holiday in ACADEMIC_CALENDAR_EVENTS.
+ * 2nd/4th Saturday (unless an exam/ASIP schedule falls on that date),
+ * or a declared holiday in ACADEMIC_CALENDAR_EVENTS.
  */
-export function getHolidayInfo(dateObj) {
+export function getHolidayInfo(dateObj, extraEvents = []) {
   const iso = formatIsoDate(dateObj);
   const declared = ACADEMIC_CALENDAR_EVENTS.find(
     (e) => e.date === iso && e.category === 'holiday'
@@ -59,6 +67,13 @@ export function getHolidayInfo(dateObj) {
     return { isHoliday: true, title: 'Sunday Weekly Off', date: iso };
   }
   if (dayOfWeek === 6) {
+    const hasExam =
+      EXAM_WORKING_SATURDAYS.has(iso) ||
+      ACADEMIC_CALENDAR_EVENTS.some((e) => e.date === iso && e.category === 'exam') ||
+      (Array.isArray(extraEvents) && extraEvents.some((e) => e.date === iso && e.category === 'exam'));
+    if (hasExam) {
+      return null;
+    }
     const nthSaturday = Math.ceil(dateObj.getDate() / 7);
     if (nthSaturday === 2 || nthSaturday === 4) {
       return { isHoliday: true, title: `${nthSaturday === 2 ? '2nd' : '4th'} Saturday Holiday`, date: iso };

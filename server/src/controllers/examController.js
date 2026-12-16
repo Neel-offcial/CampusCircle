@@ -6,15 +6,26 @@ import {
 import {
   V_SEM_CIE2_VERSION,
   V_SEM_SEE_VERSION,
+  V_SEM_LAB_VERSION,
   CODE_ALIASES,
   V_SEM_CIE2_ALL_SUBJECTS,
   V_SEM_CSE_THEORY_IA,
   V_SEM_SEE_ALL_EXAMS,
   DEC_2026_SEE_BY_SEMESTER,
+  getDepartmentSubjectCodes,
   resolveSubjectName
 } from '../utils/examCatalog.js';
 
-export { V_SEM_CIE2_VERSION, V_SEM_SEE_VERSION };
+export { V_SEM_CIE2_VERSION, V_SEM_SEE_VERSION, V_SEM_LAB_VERSION };
+
+const STALE_LAB_PLACEHOLDER_DATES = new Set([
+  '2026-12-02',
+  '2026-12-03',
+  '2026-12-04',
+  '2026-12-16',
+  '2026-12-17',
+  '2026-12-18'
+]);
 
 const V_SEM_SEE_CORE_EXAMS = V_SEM_SEE_ALL_EXAMS.filter((e) =>
   DEC_2026_SEE_BY_SEMESTER.V.coreCodes.includes(e.code)
@@ -27,41 +38,42 @@ export const DEFAULT_EXAM_SCHEDULE = {
   circularTitle: 'UG (B.E) - Fifth Semester Continuous Internal Evaluation (CIE) - II Time Table',
   circularVersion: V_SEM_CIE2_VERSION,
   seeVersion: V_SEM_SEE_VERSION,
+  labVersion: V_SEM_LAB_VERSION,
   theoryIa: V_SEM_CSE_THEORY_IA,
   allCircularSubjects: V_SEM_CIE2_ALL_SUBJECTS,
   labIa: [
     {
-      batch: 'B1',
-      code: 'BRALB507',
-      name: 'React and Node JS Lab IA',
-      examDate: '2026-12-16',
-      startTime: '08:30 AM',
-      endTime: '11:30 AM',
-      room: 'Lab 326',
-      portions: 'Prescribed Lab Experiments + Viva Voce',
-      lastUpdatedBy: 'Class CR'
-    },
-    {
-      batch: 'B2',
-      code: 'BIDAB503L',
-      name: 'Intelligent Data Analytics Lab IA',
-      examDate: '2026-12-17',
-      startTime: '10:45 AM',
-      endTime: '01:45 PM',
-      room: 'Lab 509',
-      portions: 'Prescribed Lab Experiments + Viva Voce',
-      lastUpdatedBy: 'Class CR'
-    },
-    {
-      batch: 'B3',
-      code: 'BAINB501L',
-      name: 'Artificial Intelligence Concepts Lab IA',
-      examDate: '2026-12-18',
-      startTime: '01:30 PM',
+      batch: 'ALL',
+      code: 'IPCC-LAB',
+      name: 'IPCC Courses Lab Examination',
+      examDate: '2026-12-28',
+      startTime: '09:00 AM',
       endTime: '04:30 PM',
-      room: 'Lab 508',
-      portions: 'Prescribed Lab Experiments + Viva Voce',
-      lastUpdatedBy: 'Class CR'
+      room: 'Respective Dept Labs',
+      portions: 'Official IPCC Lab Examination Window (Dec 28 – Jan 02)',
+      lastUpdatedBy: 'Exam Section Circular'
+    },
+    {
+      batch: 'ALL',
+      code: 'ASIP-LAB',
+      name: 'ASIP SEE Lab Examination',
+      examDate: '2027-01-09',
+      startTime: '09:00 AM',
+      endTime: '04:30 PM',
+      room: 'Respective Labs',
+      portions: 'Official ASIP Semester End Practical Examination',
+      lastUpdatedBy: 'Exam Section Circular'
+    },
+    {
+      batch: 'ALL',
+      code: 'SEE-LAB',
+      name: 'SEE Practical Lab Examinations',
+      examDate: '2027-01-11',
+      startTime: '09:00 AM',
+      endTime: '04:30 PM',
+      room: 'Respective Dept Labs',
+      portions: 'External SEE Lab Examination Window (Jan 11 – Jan 20)',
+      lastUpdatedBy: 'Exam Section Circular'
     }
   ],
   seeSchedule: {
@@ -100,22 +112,45 @@ function withComputedDaysLeft(items = []) {
     }));
 }
 
-async function getStudentCourseCodes(user) {
-  if (!user?._id) return new Set();
+function extractCodesFromTimetable(timetableDoc) {
+  const extracted = [];
+  for (const dayEntry of timetableDoc?.days || []) {
+    for (const cls of dayEntry?.classes || []) {
+      if (cls?.code) extracted.push(cls.code);
+    }
+  }
+  return extracted;
+}
+
+async function getStudentCourseCodes(user, dept, sem, sec) {
   const codes = new Set();
+  const addCode = (rawCode) => {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code) return;
+    codes.add(code);
+    if (CODE_ALIASES[code]) codes.add(CODE_ALIASES[code]);
+  };
+
   try {
-    const [att, gpa] = await Promise.all([
-      db.findOne('attendanceRecords', { userId: user._id }).catch(() => null),
-      db.findOne('gpaProfiles', { userId: user._id }).catch(() => null)
+    const [att, gpa, classTimetables] = await Promise.all([
+      user?._id ? db.findOne('attendanceRecords', { userId: user._id }).catch(() => null) : null,
+      user?._id ? db.findOne('gpaProfiles', { userId: user._id }).catch(() => null) : null,
+      db.find('timetables', { department: dept, semester: sem }).catch(() => [])
     ]);
-    for (const rawCode of [
-      ...(att?.subjects || []).map((s) => s.code),
-      ...(gpa?.courses || []).map((c) => c.code)
-    ]) {
-      const code = String(rawCode || '').trim().toUpperCase();
-      if (!code) continue;
-      codes.add(code);
-      if (CODE_ALIASES[code]) codes.add(CODE_ALIASES[code]);
+
+    const attMatchesDept = !att?.department || att.department === dept;
+    if (attMatchesDept) {
+      for (const s of att?.subjects || []) addCode(s.code);
+    }
+    for (const c of gpa?.courses || []) addCode(c.code);
+
+    // If profile has fewer than 2 codes (or matches current dept timetable), merge uploaded class timetable codes
+    if (codes.size < 2 && Array.isArray(classTimetables) && classTimetables.length > 0) {
+      const targetTt =
+        classTimetables.find((t) => t.section === sec) || classTimetables[0];
+      for (const rawCode of extractCodesFromTimetable(targetTt)) {
+        addCode(rawCode);
+      }
     }
   } catch {
     // ignore profile lookup errors
@@ -123,12 +158,20 @@ async function getStudentCourseCodes(user) {
   return codes;
 }
 
-function matchSubjectsByCodes(allItems = [], fallbackCore = [], studentCodes = new Set()) {
-  if (studentCodes.size > 0 && Array.isArray(allItems) && allItems.length > 0) {
-    const matched = allItems.filter((item) =>
-      studentCodes.has(String(item.code || '').trim().toUpperCase())
-    );
-    if (matched.length >= 2) return matched;
+function matchSubjectsByCodes(allItems = [], fallbackCore = [], studentCodes = new Set(), deptCodes = new Set()) {
+  if (Array.isArray(allItems) && allItems.length > 0) {
+    if (studentCodes.size > 0) {
+      const matched = allItems.filter((item) =>
+        studentCodes.has(String(item.code || '').trim().toUpperCase())
+      );
+      if (matched.length >= 2) return matched;
+    }
+    if (deptCodes.size > 0) {
+      const deptMatched = allItems.filter((item) =>
+        deptCodes.has(String(item.code || '').trim().toUpperCase())
+      );
+      if (deptMatched.length >= 2) return deptMatched;
+    }
   }
   if (Array.isArray(fallbackCore) && fallbackCore.length > 0) return fallbackCore;
   return allItems || [];
@@ -151,13 +194,15 @@ export async function fetchSchedulePayloadForUser(user) {
   const semSchedules = await db.find('examSchedules', { semester: sem });
 
   let schedule =
+    semSchedules.find((s) => s.department === dept && s.section === sec && s.circularVersion === V_SEM_CIE2_VERSION) ||
     semSchedules.find((s) => s.department === dept && s.section === sec) ||
     semSchedules.find((s) => s.department === dept && (!s.section || s.section === 'ALL')) ||
     semSchedules.find((s) => s.department === 'All Departments') ||
+    semSchedules.find((s) => s.circularVersion === V_SEM_CIE2_VERSION) ||
     semSchedules[0] ||
     null;
 
-  // Upgrade or seed Sem V CIE-II + Draft SEE
+  // Upgrade or seed Sem V CIE-II + Draft SEE + updated IPCC/SEE Lab schedule
   if (sem === 'V') {
     const needsCie2Upgrade =
       schedule &&
@@ -169,6 +214,11 @@ export async function fetchSchedulePayloadForUser(user) {
       schedule.seeSchedule?.seeVersion !== V_SEM_SEE_VERSION &&
       !(schedule.seeSchedule?.circularUploaded && (schedule.seeSchedule?.exams || []).length > 0);
 
+    const needsLabUpgrade =
+      schedule &&
+      schedule.labVersion !== V_SEM_LAB_VERSION &&
+      (schedule.labIa || []).some((l) => STALE_LAB_PLACEHOLDER_DATES.has(String(l.examDate || '').trim()));
+
     if (!schedule) {
       schedule = await db.insertOne('examSchedules', {
         ...DEFAULT_EXAM_SCHEDULE,
@@ -177,19 +227,20 @@ export async function fetchSchedulePayloadForUser(user) {
         section: sec,
         createdAt: new Date().toISOString()
       });
-    } else if (needsCie2Upgrade || needsSeeUpgrade) {
+    } else if (needsCie2Upgrade || needsSeeUpgrade || needsLabUpgrade) {
       const patch = {};
       if (needsCie2Upgrade) {
         patch.circularTitle = DEFAULT_EXAM_SCHEDULE.circularTitle;
         patch.circularVersion = V_SEM_CIE2_VERSION;
         patch.theoryIa = DEFAULT_EXAM_SCHEDULE.theoryIa;
         patch.allCircularSubjects = DEFAULT_EXAM_SCHEDULE.allCircularSubjects;
-        patch.labIa = (schedule.labIa || []).map((lab) => {
-          const isOldDec2To4 = ['2026-12-02', '2026-12-03', '2026-12-04'].includes(lab.examDate);
-          if (!isOldDec2To4) return lab;
-          const freshLab = DEFAULT_EXAM_SCHEDULE.labIa.find((d) => d.batch === lab.batch);
-          return freshLab ? { ...lab, ...freshLab } : lab;
-        });
+      }
+      if (needsLabUpgrade || needsCie2Upgrade) {
+        const customLabs = (schedule.labIa || []).filter(
+          (lab) => !STALE_LAB_PLACEHOLDER_DATES.has(String(lab.examDate || '').trim())
+        );
+        patch.labVersion = V_SEM_LAB_VERSION;
+        patch.labIa = customLabs.length > 0 ? customLabs : DEFAULT_EXAM_SCHEDULE.labIa;
       }
       if (needsSeeUpgrade) {
         patch.seeVersion = V_SEM_SEE_VERSION;
@@ -256,16 +307,19 @@ export async function fetchSchedulePayloadForUser(user) {
     };
   }
 
-  const studentCodes = await getStudentCourseCodes(user);
+  const studentCodes = await getStudentCourseCodes(user, dept, sem, sec);
+  const deptCodes = getDepartmentSubjectCodes(dept, sem);
   const personalizedTheory = matchSubjectsByCodes(
     schedule.allCircularSubjects,
     schedule.theoryIa,
-    studentCodes
+    studentCodes,
+    deptCodes
   );
   const personalizedSee = matchSubjectsByCodes(
     schedule.seeSchedule?.allExams || schedule.seeSchedule?.exams,
     schedule.seeSchedule?.exams,
-    studentCodes
+    studentCodes,
+    deptCodes
   );
 
   const theoryWithDays = withComputedDaysLeft(personalizedTheory);
