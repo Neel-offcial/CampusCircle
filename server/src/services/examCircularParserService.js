@@ -1,6 +1,9 @@
+import { resolveSubjectName } from '../utils/examCatalog.js';
+
 /**
  * Extracts structured IA (CIE-I/II/III), Lab IA, or SEE exam timetable JSON
- * from scanned circular PDFs or images using the Gemini multimodal API.
+ * (including multi-scheme / multi-semester tables) from circular PDFs or images
+ * using the Gemini multimodal API.
  */
 const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const CANDIDATE_MODELS = [
@@ -50,14 +53,20 @@ export function normalizeSemesterRoman(input, fallback = 'V') {
     .toUpperCase()
     .replace(/SEMESTER|SEM/g, '')
     .trim();
-  return ROMAN_MAP[key] || fallback;
+  if (!key) return fallback;
+  if (ROMAN_MAP[key]) return ROMAN_MAP[key];
+  // Handle combined headings like "I / II" -> normalize to primary "I" if needed
+  if (key.includes('/')) {
+    const firstPart = key.split('/')[0].trim();
+    if (ROMAN_MAP[firstPart]) return ROMAN_MAP[firstPart];
+  }
+  return fallback;
 }
 
 function normalizeExamDate(rawDate) {
   const s = String(rawDate || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
 
-  // Match DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY
   const m = s.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
   if (m) {
     const [, dd, mm, yyyy] = m;
@@ -90,6 +99,27 @@ function extractJsonBlock(text) {
   }
 }
 
+function normalizeEntries(rawEntries = []) {
+  return (Array.isArray(rawEntries) ? rawEntries : [])
+    .map((item) => {
+      const code = String(item?.code || '').trim().toUpperCase();
+      const name = resolveSubjectName(code, item?.name);
+      const examDate = normalizeExamDate(item?.examDate || item?.date);
+      if ((!code && !name) || !examDate) return null;
+      return {
+        code,
+        name: name || code,
+        examDate,
+        startTime: String(item?.startTime || '').trim(),
+        endTime: String(item?.endTime || '').trim(),
+        scheme: String(item?.scheme || '').trim(),
+        batch: String(item?.batch || '').trim().toUpperCase()
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.examDate.localeCompare(b.examDate));
+}
+
 export async function parseExamCircularWithGemini({
   buffer,
   mimeType = 'application/pdf',
@@ -106,37 +136,47 @@ export async function parseExamCircularWithGemini({
     throw new Error('Empty file buffer received for exam circular parsing.');
   }
 
-  const prompt = `Extract the official college exam timetable circular (CIE / IA / Lab IA / SEE) into strict JSON.
+  const prompt = `Extract the official college exam timetable circular (CIE / IA / Lab IA / SEE) across ALL pages into strict JSON.
 
 Context hints (override if the printed circular explicitly states otherwise):
-- Requested examType: ${examType || 'auto'} ("theory_ia" for CIE/IA theory circulars, "lab_ia" for Lab IA, "see" for Semester End Examinations)
-- Requested semester: ${semester || 'auto-detect'}
+- Requested examType: ${examType || 'auto'} ("theory_ia" for CIE/IA circulars, "lab_ia" for Lab IA, "see" for Semester End Examinations)
+- Requested semester filter: ${semester || 'All Semesters'}
 - Requested department: ${department || 'All Departments'}
 - Academic year: ${academicYear || '2026-27'}
+
+Note: Official SEE circulars often have MULTIPLE semester/scheme columns side-by-side (for example: "2024 Scheme -> I/II, III, V", "2025 Scheme -> I/II, III", "2026 Scheme -> I") and list ONLY Subject Codes inside each Date/Time cell (no Subject Names).
 
 Return ONLY valid JSON matching this schema:
 {
   "examType": "theory_ia" | "lab_ia" | "see",
   "title": "Exact heading from circular",
-  "semester": "I" | "II" | "III" | "IV" | "V" | "VI" | "VII" | "VIII",
+  "isDraft": false,
   "academicYear": "2026-27",
-  "entries": [
+  "semesters": [
     {
-      "examDate": "YYYY-MM-DD",
-      "startTime": "10:00 AM",
-      "endTime": "12:00 PM",
-      "code": "BEFMK506",
-      "name": "Economics and Financial Management",
-      "batch": ""
+      "semester": "I" | "II" | "III" | "IV" | "V" | "VI" | "VII" | "VIII",
+      "entries": [
+        {
+          "examDate": "YYYY-MM-DD",
+          "startTime": "02:00 PM",
+          "endTime": "05:00 PM",
+          "code": "BAINB501",
+          "name": "",
+          "scheme": "2024 Scheme",
+          "batch": ""
+        }
+      ]
     }
   ]
 }
 
 Rules:
-1. Convert dates like "21.12.2026 (Monday)" to strict "YYYY-MM-DD" (e.g. "2026-12-21").
-2. When a Date or Time cell spans multiple rows in the circular table, repeat that date and time for EVERY subject row inside that merged cell!
-3. Extract EVERY row with Subject code and Subject Name accurately without skipping rows.
-4. Do not invent room numbers or syllabus portions. Keep "startTime" and "endTime" clean like "10:00 AM" / "12:00 PM" or "2:00 PM" / "4:00 PM".`;
+1. Convert dates like "21.01.2027, Thursday" or "21.12.2026 (Monday)" to strict "YYYY-MM-DD".
+2. Split multi-code cells into ONE entry object per subject code, repeating the exact examDate, startTime, endTime, and column's scheme.
+3. For code-only SEE circulars, leave "name" as "" if not printed—do NOT skip rows!
+4. Normalize combined "I / II" semester columns under "I" (and note scheme e.g. "2024/2025 Scheme" in "scheme").
+5. If requested semester filter is specific (not "All Semesters" / empty), return only that semester or all present if unsure.
+6. Do not invent room numbers or syllabus portions.`;
 
   const base64Data = buffer.toString('base64');
   let lastError = null;
@@ -177,35 +217,41 @@ Rules:
         examType && examType !== 'auto' ? examType : parsed.examType || parsed.title,
         'theory_ia'
       );
-      const resolvedSemester = normalizeSemesterRoman(parsed.semester || semester, 'V');
-      const entries = (Array.isArray(parsed.entries) ? parsed.entries : [])
-        .map((item) => {
-          const code = String(item?.code || '').trim().toUpperCase();
-          const name = String(item?.name || '').trim();
-          const examDate = normalizeExamDate(item?.examDate || item?.date);
-          if (!name || !examDate) return null;
-          return {
-            code,
-            name,
-            examDate,
-            startTime: String(item?.startTime || '').trim(),
-            endTime: String(item?.endTime || '').trim(),
-            batch: String(item?.batch || '').trim().toUpperCase()
-          };
-        })
-        .filter(Boolean)
-        .sort((a, b) => a.examDate.localeCompare(b.examDate));
+      const isDraft = Boolean(parsed.isDraft) || /draft/i.test(String(parsed.title || ''));
+      const title = String(parsed.title || `${resolvedType.toUpperCase()} Timetable`).trim();
+      const resolvedYear = String(parsed.academicYear || academicYear || '2026-27').trim();
 
-      if (entries.length === 0) {
+      // Support both multi-semester "semesters[]" and legacy flat "semester + entries[]"
+      const rawGroups = Array.isArray(parsed.semesters) && parsed.semesters.length > 0
+        ? parsed.semesters
+        : [{ semester: parsed.semester || semester, entries: parsed.entries || [] }];
+
+      const bySemester = new Map();
+      for (const group of rawGroups) {
+        const sem = normalizeSemesterRoman(group.semester || semester, 'V');
+        const normalized = normalizeEntries(group.entries);
+        if (normalized.length === 0) continue;
+        const existing = bySemester.get(sem) || [];
+        bySemester.set(sem, [...existing, ...normalized]);
+      }
+
+      const schedulesBySemester = Array.from(bySemester.entries()).map(([sem, entries]) => ({
+        semester: sem,
+        entries: entries.sort((a, b) => a.examDate.localeCompare(b.examDate))
+      }));
+
+      if (schedulesBySemester.length === 0) {
         throw new Error('No exam entries were extracted from the uploaded circular.');
       }
 
       return {
         examType: resolvedType,
-        title: String(parsed.title || `${resolvedSemester} Sem ${resolvedType.toUpperCase()} Timetable`).trim(),
-        semester: resolvedSemester,
-        academicYear: String(parsed.academicYear || academicYear || '2026-27').trim(),
-        entries
+        title,
+        isDraft,
+        academicYear: resolvedYear,
+        semester: schedulesBySemester[0].semester,
+        entries: schedulesBySemester[0].entries,
+        schedulesBySemester
       };
     } catch (err) {
       lastError = err;

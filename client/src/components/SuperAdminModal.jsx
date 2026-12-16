@@ -142,7 +142,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
         formData.append('file', selectedFile);
         formData.append('examType', examCircularType);
         formData.append('department', uploadData.department);
-        formData.append('semester', uploadData.semester === 'All Semesters' ? 'V' : uploadData.semester);
+        formData.append('semester', uploadData.semester);
         formData.append('academicYear', uploadData.academicYear);
 
         const res = await api.post('/exams/parse-circular', formData, {

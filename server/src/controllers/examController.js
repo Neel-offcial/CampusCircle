@@ -3,91 +3,22 @@ import {
   parseExamCircularWithGemini,
   normalizeSemesterRoman
 } from '../services/examCircularParserService.js';
+import {
+  V_SEM_CIE2_VERSION,
+  V_SEM_SEE_VERSION,
+  CODE_ALIASES,
+  V_SEM_CIE2_ALL_SUBJECTS,
+  V_SEM_CSE_THEORY_IA,
+  V_SEM_SEE_ALL_EXAMS,
+  DEC_2026_SEE_BY_SEMESTER,
+  resolveSubjectName
+} from '../utils/examCatalog.js';
 
-export const V_SEM_CIE2_VERSION = 'v-sem-cie2-2026-12-08';
+export { V_SEM_CIE2_VERSION, V_SEM_SEE_VERSION };
 
-// Official V Sem CIE-II Circular (Dec 21–24, 2026) — all branches
-export const V_SEM_CIE2_ALL_SUBJECTS = [
-  { code: 'BEFMK506', name: 'Economics and Financial Management', examDate: '2026-12-21', startTime: '10:00 AM', endTime: '12:00 PM' },
-  { code: 'BDRSA501', name: 'Design of Reinforced Concrete Structures', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BVLDC501', name: 'VLSI Design', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDBME501', name: 'Data Base Management System', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BICMG501', name: 'Intelligent Computing - Artificial Intelligence and Machine Learning', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BMLGH501', name: 'Machine Learning', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BAINB501', name: 'Artificial Intelligence Concepts and Practice', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BAIMI501', name: 'Artificial Intelligence and Machine Learning', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDMED501', name: 'Design of Machine Elements', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
-
-  { code: 'BGTEA502', name: 'Geotechnical Engineering', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDSPC502', name: 'Digital Signal Processing', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BOWJE502', name: 'Oops with Java', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDCNI502', name: 'Data Communication & Networking', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BACNF502', name: 'AI for Computer Networks', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BCNSB502', name: 'Computer Networks and Security', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BKOMD502', name: 'Kinematics and Dynamics of Machines', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
-
-  { code: 'BIEHA503', name: 'Irrigation Engineering and Hydraulic Structures', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDIPC503', name: 'Digital Image Processing', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BCCTE503', name: 'Communication & Coding Techniques', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BTOCI503', name: 'Theory of Computation', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BIDAB503', name: 'Intelligent Data Analytics', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BIAEG503', name: 'IOT System Architecture and Embedded Computing', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDTID503', name: 'Digital Twin and Engineering Innovation', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
-
-  { code: 'BBFEK506', name: 'Biology for Engineers', examDate: '2026-12-24', startTime: '10:00 AM', endTime: '12:00 PM' },
-  { code: 'BSWMA515C', name: 'Solid Waste Management', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BPEVC515A', name: 'Power Electronics & EV Technology', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BIOTC515B', name: 'Industrial IoT', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BSYVC515D', name: 'System Verilog', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BBDAE515C', name: 'Big Data Analytics', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDMWI515A', name: 'Data Mining and Data Warehousing', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BCSOI515C', name: 'Cyber Security Operation', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BPEGI515D', name: 'Prompt Engineering', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDEMH515A', name: 'Data Engineering & MLOps', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BDSPH515C', name: 'Data Security & Privacy', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BCOVB515A', name: 'Computer Vision', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BIDAB515', name: 'Intelligent Data Analytics', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BSTQB515A', name: 'Software Testing and Quality Assurance', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' },
-  { code: 'BEHVD515C', name: 'Electric and Hybrid Vehicles', examDate: '2026-12-24', startTime: '02:00 PM', endTime: '04:00 PM' }
-];
-
-export const V_SEM_CSE_THEORY_IA = [
-  {
-    code: 'BEFMK506',
-    name: 'Economics and Financial Management',
-    examDate: '2026-12-21',
-    startTime: '10:00 AM',
-    endTime: '12:00 PM'
-  },
-  {
-    code: 'BAINB501',
-    name: 'Artificial Intelligence Concepts and Practice',
-    examDate: '2026-12-21',
-    startTime: '02:00 PM',
-    endTime: '04:00 PM'
-  },
-  {
-    code: 'BCNSB502',
-    name: 'Computer Networks and Security',
-    examDate: '2026-12-22',
-    startTime: '02:00 PM',
-    endTime: '04:00 PM'
-  },
-  {
-    code: 'BIDAB503',
-    name: 'Intelligent Data Analytics',
-    examDate: '2026-12-23',
-    startTime: '02:00 PM',
-    endTime: '04:00 PM'
-  },
-  {
-    code: 'BSTQB515A',
-    name: 'Software Testing and Quality Assurance',
-    examDate: '2026-12-24',
-    startTime: '02:00 PM',
-    endTime: '04:00 PM'
-  }
-];
+const V_SEM_SEE_CORE_EXAMS = V_SEM_SEE_ALL_EXAMS.filter((e) =>
+  DEC_2026_SEE_BY_SEMESTER.V.coreCodes.includes(e.code)
+);
 
 export const DEFAULT_EXAM_SCHEDULE = {
   department: 'Computer Science and Engineering',
@@ -95,6 +26,7 @@ export const DEFAULT_EXAM_SCHEDULE = {
   section: 'C',
   circularTitle: 'UG (B.E) - Fifth Semester Continuous Internal Evaluation (CIE) - II Time Table',
   circularVersion: V_SEM_CIE2_VERSION,
+  seeVersion: V_SEM_SEE_VERSION,
   theoryIa: V_SEM_CSE_THEORY_IA,
   allCircularSubjects: V_SEM_CIE2_ALL_SUBJECTS,
   labIa: [
@@ -133,16 +65,19 @@ export const DEFAULT_EXAM_SCHEDULE = {
     }
   ],
   seeSchedule: {
-    title: 'VTU Semester End Examinations (SEE)',
-    commencingDate: '2027-01-12',
-    circularUploaded: false,
-    exams: []
+    title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
+    commencingDate: '2027-01-22',
+    circularUploaded: true,
+    isDraft: true,
+    seeVersion: V_SEM_SEE_VERSION,
+    exams: V_SEM_SEE_CORE_EXAMS,
+    allExams: V_SEM_SEE_ALL_EXAMS
   },
   seeFinals: {
-    title: 'VTU Semester End Examinations (SEE)',
-    commencingDate: '2027-01-12',
+    title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
+    commencingDate: '2027-01-22',
     eligibilityNotice: 'Strict VTU requirement: Minimum 75% attendance in each course and 20/50 CIE passing marks.',
-    hallTicketsRelease: 'Expected 2027-01-05'
+    hallTicketsRelease: 'Expected Jan 2027'
   }
 };
 
@@ -160,54 +95,48 @@ function withComputedDaysLeft(items = []) {
     .sort((a, b) => String(a.examDate || '').localeCompare(String(b.examDate || '')))
     .map((item) => ({
       ...item,
+      name: resolveSubjectName(item.code, item.name),
       daysLeft: computeDaysLeft(item.examDate)
     }));
 }
 
-const CODE_ALIASES = {
-  BAICB501: 'BAINB501',
-  BSTQAB515A: 'BSTQB515A'
-};
-
-async function resolveStudentSubjectsOverlay(user, schedule) {
-  if (!user?._id || !Array.isArray(schedule?.allCircularSubjects) || schedule.allCircularSubjects.length === 0) {
-    return schedule?.theoryIa || [];
-  }
-
+async function getStudentCourseCodes(user) {
+  if (!user?._id) return new Set();
+  const codes = new Set();
   try {
     const [att, gpa] = await Promise.all([
       db.findOne('attendanceRecords', { userId: user._id }).catch(() => null),
       db.findOne('gpaProfiles', { userId: user._id }).catch(() => null)
     ]);
-    const studentCodes = new Set();
     for (const rawCode of [
       ...(att?.subjects || []).map((s) => s.code),
       ...(gpa?.courses || []).map((c) => c.code)
     ]) {
       const code = String(rawCode || '').trim().toUpperCase();
       if (!code) continue;
-      studentCodes.add(code);
-      if (CODE_ALIASES[code]) studentCodes.add(CODE_ALIASES[code]);
-    }
-
-    if (studentCodes.size > 0) {
-      const matched = schedule.allCircularSubjects.filter((item) =>
-        studentCodes.has(String(item.code || '').trim().toUpperCase())
-      );
-      if (matched.length >= 2) {
-        return matched;
-      }
+      codes.add(code);
+      if (CODE_ALIASES[code]) codes.add(CODE_ALIASES[code]);
     }
   } catch {
-    // Fallback cleanly to schedule.theoryIa
+    // ignore profile lookup errors
   }
+  return codes;
+}
 
-  return schedule?.theoryIa?.length ? schedule.theoryIa : schedule.allCircularSubjects;
+function matchSubjectsByCodes(allItems = [], fallbackCore = [], studentCodes = new Set()) {
+  if (studentCodes.size > 0 && Array.isArray(allItems) && allItems.length > 0) {
+    const matched = allItems.filter((item) =>
+      studentCodes.has(String(item.code || '').trim().toUpperCase())
+    );
+    if (matched.length >= 2) return matched;
+  }
+  if (Array.isArray(fallbackCore) && fallbackCore.length > 0) return fallbackCore;
+  return allItems || [];
 }
 
 /**
  * Load active exam schedule payload for the user's semester/department/section.
- * Never clones V Sem default timetable onto other semesters (returns scheduleAvailable: false instead).
+ * Serves Semester V CIE-II + Draft SEE, and Semester I/III Draft SEE without cloning Sem V Theory IA.
  */
 export async function fetchSchedulePayloadForUser(user) {
   const dept = user?.department || 'Computer Science and Engineering';
@@ -228,12 +157,17 @@ export async function fetchSchedulePayloadForUser(user) {
     semSchedules[0] ||
     null;
 
-  // For V Sem, create default CIE-II schedule if empty OR upgrade stale Dec 4-7 placeholder dates
+  // Upgrade or seed Sem V CIE-II + Draft SEE
   if (sem === 'V') {
-    const hasStalePlaceholderDates =
+    const needsCie2Upgrade =
       schedule &&
       schedule.circularVersion !== V_SEM_CIE2_VERSION &&
       (schedule.theoryIa || []).some((t) => String(t.examDate || '').startsWith('2026-12-0'));
+
+    const needsSeeUpgrade =
+      schedule &&
+      schedule.seeSchedule?.seeVersion !== V_SEM_SEE_VERSION &&
+      !(schedule.seeSchedule?.circularUploaded && (schedule.seeSchedule?.exams || []).length > 0);
 
     if (!schedule) {
       schedule = await db.insertOne('examSchedules', {
@@ -243,22 +177,57 @@ export async function fetchSchedulePayloadForUser(user) {
         section: sec,
         createdAt: new Date().toISOString()
       });
-    } else if (hasStalePlaceholderDates) {
-      const preservedLabIa = (schedule.labIa || []).map((lab) => {
-        const isOldDec2To4 = ['2026-12-02', '2026-12-03', '2026-12-04'].includes(lab.examDate);
-        if (!isOldDec2To4) return lab;
-        const freshLab = DEFAULT_EXAM_SCHEDULE.labIa.find((d) => d.batch === lab.batch);
-        return freshLab ? { ...lab, ...freshLab } : lab;
-      });
-      schedule = await db.updateById('examSchedules', schedule._id, {
-        circularTitle: DEFAULT_EXAM_SCHEDULE.circularTitle,
-        circularVersion: V_SEM_CIE2_VERSION,
-        theoryIa: DEFAULT_EXAM_SCHEDULE.theoryIa,
-        allCircularSubjects: DEFAULT_EXAM_SCHEDULE.allCircularSubjects,
-        labIa: preservedLabIa,
-        seeSchedule: schedule.seeSchedule || DEFAULT_EXAM_SCHEDULE.seeSchedule
-      });
+    } else if (needsCie2Upgrade || needsSeeUpgrade) {
+      const patch = {};
+      if (needsCie2Upgrade) {
+        patch.circularTitle = DEFAULT_EXAM_SCHEDULE.circularTitle;
+        patch.circularVersion = V_SEM_CIE2_VERSION;
+        patch.theoryIa = DEFAULT_EXAM_SCHEDULE.theoryIa;
+        patch.allCircularSubjects = DEFAULT_EXAM_SCHEDULE.allCircularSubjects;
+        patch.labIa = (schedule.labIa || []).map((lab) => {
+          const isOldDec2To4 = ['2026-12-02', '2026-12-03', '2026-12-04'].includes(lab.examDate);
+          if (!isOldDec2To4) return lab;
+          const freshLab = DEFAULT_EXAM_SCHEDULE.labIa.find((d) => d.batch === lab.batch);
+          return freshLab ? { ...lab, ...freshLab } : lab;
+        });
+      }
+      if (needsSeeUpgrade) {
+        patch.seeVersion = V_SEM_SEE_VERSION;
+        patch.seeSchedule = DEFAULT_EXAM_SCHEDULE.seeSchedule;
+        patch.seeFinals = DEFAULT_EXAM_SCHEDULE.seeFinals;
+      }
+      schedule = await db.updateById('examSchedules', schedule._id, patch);
     }
+  } else if (!schedule && DEC_2026_SEE_BY_SEMESTER[sem]) {
+    // Seed ONLY Draft SEE schedule for Sem I / Sem III (Theory IA stays empty until uploaded!)
+    const draftSee = DEC_2026_SEE_BY_SEMESTER[sem];
+    schedule = await db.insertOne('examSchedules', {
+      department: 'All Departments',
+      semester: sem,
+      section: 'ALL',
+      circularTitle: '',
+      circularVersion: '',
+      seeVersion: V_SEM_SEE_VERSION,
+      theoryIa: [],
+      allCircularSubjects: [],
+      labIa: [],
+      seeSchedule: {
+        title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
+        commencingDate: draftSee.commencingDate,
+        circularUploaded: true,
+        isDraft: true,
+        seeVersion: V_SEM_SEE_VERSION,
+        exams: draftSee.allExams,
+        allExams: draftSee.allExams
+      },
+      seeFinals: {
+        title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
+        commencingDate: draftSee.commencingDate,
+        eligibilityNotice: 'Strict VTU requirement: Minimum 75% attendance in each course and 20/50 CIE passing marks.',
+        hallTicketsRelease: 'Expected Jan 2027'
+      },
+      createdAt: new Date().toISOString()
+    });
   }
 
   if (!schedule) {
@@ -273,10 +242,13 @@ export async function fetchSchedulePayloadForUser(user) {
     return {
       schedule: null,
       scheduleAvailable: false,
+      iaAvailable: false,
+      seeAvailable: false,
       requestedSemester: sem,
       requestedDepartment: dept,
       hasRequestedTimetable: Boolean(existingReq),
       nextTheory: null,
+      nextSee: null,
       myBatchLab: null,
       studentBatch,
       isCR,
@@ -284,14 +256,40 @@ export async function fetchSchedulePayloadForUser(user) {
     };
   }
 
-  const personalizedTheory = await resolveStudentSubjectsOverlay(user, schedule);
+  const studentCodes = await getStudentCourseCodes(user);
+  const personalizedTheory = matchSubjectsByCodes(
+    schedule.allCircularSubjects,
+    schedule.theoryIa,
+    studentCodes
+  );
+  const personalizedSee = matchSubjectsByCodes(
+    schedule.seeSchedule?.allExams || schedule.seeSchedule?.exams,
+    schedule.seeSchedule?.exams,
+    studentCodes
+  );
+
   const theoryWithDays = withComputedDaysLeft(personalizedTheory);
   const allSubjectsWithDays = withComputedDaysLeft(schedule.allCircularSubjects || personalizedTheory);
   const labWithDays = (schedule.labIa || []).map((l) => ({
     ...l,
     daysLeft: computeDaysLeft(l.examDate)
   }));
-  const seeExamsWithDays = withComputedDaysLeft(schedule.seeSchedule?.exams || []);
+  const seeExamsWithDays = withComputedDaysLeft(personalizedSee);
+  const allSeeExamsWithDays = withComputedDaysLeft(
+    schedule.seeSchedule?.allExams || schedule.seeSchedule?.exams || []
+  );
+
+  const iaAvailable = theoryWithDays.length > 0;
+  const seeAvailable = seeExamsWithDays.length > 0;
+  const scheduleAvailable = iaAvailable || seeAvailable || labWithDays.length > 0;
+
+  const existingReq = !iaAvailable && user?._id
+    ? await db.findOne('timetableRequests', {
+        userId: user._id,
+        semester: sem,
+        status: 'pending'
+      })
+    : null;
 
   const enrichedSchedule = {
     ...schedule,
@@ -300,22 +298,28 @@ export async function fetchSchedulePayloadForUser(user) {
     labIa: labWithDays,
     seeSchedule: {
       ...(schedule.seeSchedule || DEFAULT_EXAM_SCHEDULE.seeSchedule),
-      exams: seeExamsWithDays
+      exams: seeExamsWithDays,
+      allExams: allSeeExamsWithDays
     }
   };
 
   const todayStr = new Date().toISOString().split('T')[0];
   const upcomingTheory = theoryWithDays.filter((t) => (t.examDate || '') >= todayStr);
   const nextTheory = upcomingTheory.length > 0 ? upcomingTheory[0] : theoryWithDays[0] || null;
+  const upcomingSee = seeExamsWithDays.filter((e) => (e.examDate || '') >= todayStr);
+  const nextSee = upcomingSee.length > 0 ? upcomingSee[0] : seeExamsWithDays[0] || null;
   const myBatchLab = labWithDays.find((l) => l.batch === studentBatch) || labWithDays[0] || null;
 
   return {
     schedule: enrichedSchedule,
-    scheduleAvailable: true,
+    scheduleAvailable,
+    iaAvailable,
+    seeAvailable,
     requestedSemester: sem,
     requestedDepartment: dept,
-    hasRequestedTimetable: false,
+    hasRequestedTimetable: Boolean(existingReq),
     nextTheory,
+    nextSee,
     myBatchLab,
     studentBatch,
     isCR,
@@ -379,7 +383,6 @@ export async function requestTimetable(req, res) {
       createdAt: new Date().toISOString()
     });
 
-    // Notify Admins about the missing semester timetable request
     const allUsers = await db.find('users', {});
     const admins = allUsers.filter(
       (u) =>
@@ -426,7 +429,7 @@ export async function getTimetableRequests(req, res) {
 }
 
 /**
- * Admin: upload & parse IA (CIE) or SEE circular PDF/image with Gemini Vision and publish
+ * Admin: upload & parse single- or multi-semester IA (CIE) / SEE circular PDF/image
  */
 export async function uploadAndParseExamCircular(req, res) {
   try {
@@ -448,103 +451,126 @@ export async function uploadAndParseExamCircular(req, res) {
       academicYear
     });
 
-    const sem = parsed.semester;
     const dept = String(requestedDept || 'All Departments').trim();
+    const groups = parsed.schedulesBySemester || [{ semester: parsed.semester, entries: parsed.entries }];
+    const savedSchedules = [];
+    let totalSubjects = 0;
+    let totalFulfilled = 0;
 
-    const existingList = await db.find('examSchedules', { semester: sem });
-    let targetDoc =
-      existingList.find((s) => s.department === dept) ||
-      existingList.find((s) => s.department === 'All Departments') ||
-      existingList[0] ||
-      null;
+    for (const group of groups) {
+      const sem = group.semester;
+      const entries = group.entries || [];
+      if (entries.length === 0) continue;
+      totalSubjects += entries.length;
 
-    const patch = {
-      department: dept,
-      semester: sem,
-      section: targetDoc?.section || 'ALL',
-      academicYear: parsed.academicYear,
-      circularTitle: parsed.title,
-      circularVersion: `circular-${Date.now()}`,
-      lastModifiedAt: new Date().toISOString(),
-      lastModifiedBy: req.user.fullName || req.user.username
-    };
+      const existingList = await db.find('examSchedules', { semester: sem });
+      const targetDoc =
+        existingList.find((s) => s.department === dept) ||
+        existingList.find((s) => s.department === 'All Departments') ||
+        existingList[0] ||
+        null;
 
-    if (parsed.examType === 'see') {
-      const firstDate = parsed.entries[0]?.examDate || '2027-01-12';
-      patch.seeSchedule = {
-        ...(targetDoc?.seeSchedule || DEFAULT_EXAM_SCHEDULE.seeSchedule),
-        title: parsed.title,
-        commencingDate: firstDate,
-        circularUploaded: true,
-        exams: parsed.entries
+      const patch = {
+        department: targetDoc?.department || dept,
+        semester: sem,
+        section: targetDoc?.section || 'ALL',
+        academicYear: parsed.academicYear,
+        lastModifiedAt: new Date().toISOString(),
+        lastModifiedBy: req.user.fullName || req.user.username
       };
-      patch.seeFinals = {
-        ...(targetDoc?.seeFinals || DEFAULT_EXAM_SCHEDULE.seeFinals),
-        title: parsed.title,
-        commencingDate: firstDate
-      };
-    } else if (parsed.examType === 'lab_ia') {
-      patch.labIa = parsed.entries.map((entry, i) => ({
-        batch: entry.batch || `B${(i % 3) + 1}`,
-        code: entry.code,
-        name: entry.name,
-        examDate: entry.examDate,
-        startTime: entry.startTime || '09:00 AM',
-        endTime: entry.endTime || '12:00 PM',
-        room: 'Lab',
-        portions: 'Prescribed Lab Experiments',
-        lastUpdatedBy: req.user.fullName || 'Admin'
-      }));
-    } else {
-      patch.theoryIa = parsed.entries;
-      patch.allCircularSubjects = parsed.entries;
-    }
 
-    let saved;
-    if (targetDoc) {
-      saved = await db.updateById('examSchedules', targetDoc._id, patch);
-    } else {
-      saved = await db.insertOne('examSchedules', {
-        ...DEFAULT_EXAM_SCHEDULE,
-        theoryIa: [],
-        allCircularSubjects: [],
-        labIa: [],
-        ...patch,
-        createdAt: new Date().toISOString()
+      if (parsed.examType === 'see') {
+        const firstDate = entries[0]?.examDate || '2027-01-21';
+        patch.seeVersion = `see-circular-${Date.now()}`;
+        patch.seeSchedule = {
+          ...(targetDoc?.seeSchedule || DEFAULT_EXAM_SCHEDULE.seeSchedule),
+          title: parsed.title,
+          commencingDate: firstDate,
+          circularUploaded: true,
+          isDraft: parsed.isDraft,
+          seeVersion: patch.seeVersion,
+          exams: entries,
+          allExams: entries
+        };
+        patch.seeFinals = {
+          ...(targetDoc?.seeFinals || DEFAULT_EXAM_SCHEDULE.seeFinals),
+          title: parsed.title,
+          commencingDate: firstDate
+        };
+      } else if (parsed.examType === 'lab_ia') {
+        patch.labIa = entries.map((entry, i) => ({
+          batch: entry.batch || `B${(i % 3) + 1}`,
+          code: entry.code,
+          name: entry.name,
+          examDate: entry.examDate,
+          startTime: entry.startTime || '09:00 AM',
+          endTime: entry.endTime || '12:00 PM',
+          room: 'Lab',
+          portions: 'Prescribed Lab Experiments',
+          lastUpdatedBy: req.user.fullName || 'Admin'
+        }));
+      } else {
+        patch.circularTitle = parsed.title;
+        patch.circularVersion = `circular-${Date.now()}`;
+        patch.theoryIa = entries;
+        patch.allCircularSubjects = entries;
+      }
+
+      let saved;
+      if (targetDoc) {
+        saved = await db.updateById('examSchedules', targetDoc._id, patch);
+      } else {
+        saved = await db.insertOne('examSchedules', {
+          ...DEFAULT_EXAM_SCHEDULE,
+          theoryIa: [],
+          allCircularSubjects: [],
+          labIa: [],
+          seeSchedule: {
+            title: 'VTU Semester End Examinations (SEE)',
+            commencingDate: '2027-01-21',
+            circularUploaded: false,
+            exams: [],
+            allExams: []
+          },
+          ...patch,
+          createdAt: new Date().toISOString()
+        });
+      }
+      savedSchedules.push(saved);
+
+      const pendingReqs = await db.find('timetableRequests', {
+        semester: sem,
+        status: 'pending'
       });
+      if (pendingReqs.length > 0) {
+        totalFulfilled += pendingReqs.length;
+        await Promise.allSettled(
+          pendingReqs.map(async (r) => {
+            await db.updateById('timetableRequests', r._id, {
+              status: 'fulfilled',
+              fulfilledAt: new Date().toISOString(),
+              fulfilledBy: req.user.username
+            });
+            await db.insertOne('notifications', {
+              userId: r.userId,
+              type: 'timetable_fulfilled',
+              title: `✅ Sem ${sem} Exam Schedule Uploaded`,
+              message: `${parsed.title} is now live in your My Tab dashboard.`,
+              url: '/my-tab',
+              read: false,
+              createdAt: new Date().toISOString()
+            });
+          })
+        );
+      }
     }
 
-    // Mark matching pending student timetable requests as fulfilled & notify them
-    const pendingReqs = await db.find('timetableRequests', {
-      semester: sem,
-      status: 'pending'
-    });
-    if (pendingReqs.length > 0) {
-      await Promise.allSettled(
-        pendingReqs.map(async (r) => {
-          await db.updateById('timetableRequests', r._id, {
-            status: 'fulfilled',
-            fulfilledAt: new Date().toISOString(),
-            fulfilledBy: req.user.username
-          });
-          await db.insertOne('notifications', {
-            userId: r.userId,
-            type: 'timetable_fulfilled',
-            title: `✅ Sem ${sem} Exam Schedule Uploaded`,
-            message: `${parsed.title} is now live in your My Tab dashboard.`,
-            url: '/my-tab',
-            read: false,
-            createdAt: new Date().toISOString()
-          });
-        })
-      );
-    }
-
+    const semLabels = groups.map((g) => `Sem ${g.semester}`).join(', ');
     res.status(201).json({
-      message: `✓ Extracted ${parsed.entries.length} subjects (${parsed.examType.toUpperCase()}) for Semester ${sem} and published live!`,
+      message: `✓ Extracted ${totalSubjects} entries (${parsed.examType.toUpperCase()}) across ${semLabels} and published live!`,
       parsed,
-      schedule: saved,
-      fulfilledRequestsCount: pendingReqs.length
+      schedules: savedSchedules,
+      fulfilledRequestsCount: totalFulfilled
     });
   } catch (err) {
     console.error('[ExamController] parse-circular error:', err);
@@ -565,7 +591,6 @@ export async function updateLabIaSchedule(req, res) {
     const targetSec = section || req.user?.section || 'C';
 
     const isNeel =
-      req.user.role === 'admin' ||
       req.user.username === 'neel_dev' ||
       req.user.username === 'neel' ||
       req.user.username === 'neel_cse22' ||

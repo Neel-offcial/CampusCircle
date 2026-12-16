@@ -48,11 +48,14 @@ export default function DashboardPage() {
   // Approaching IA Banner & Schedule Modal State
   const [examSchedule, setExamSchedule] = useState(() => initialCachedDash?.schedule || null);
   const [scheduleAvailable, setScheduleAvailable] = useState(() => initialCachedDash?.scheduleAvailable ?? true);
+  const [iaAvailable, setIaAvailable] = useState(() => initialCachedDash?.iaAvailable ?? true);
+  const [seeAvailable, setSeeAvailable] = useState(() => Boolean(initialCachedDash?.seeAvailable));
   const [hasRequestedTimetable, setHasRequestedTimetable] = useState(() =>
     Boolean(initialCachedDash?.hasRequestedTimetable)
   );
   const [requestingTimetable, setRequestingTimetable] = useState(false);
   const [showExamModal, setShowExamModal] = useState(false);
+  const [examModalTab, setExamModalTab] = useState('theory');
 
   // Marketplace Banner Previews
   const [featuredListings, setFeaturedListings] = useState(() => initialCachedDash?.featuredListings || []);
@@ -64,9 +67,8 @@ export default function DashboardPage() {
     user?.username === 'neel' ||
     user?.username === 'neel_cse22';
 
-  const firstApproachingSubject = (() => {
-    const list = examSchedule?.theoryIa || [];
-    if (list.length === 0) return null;
+  const pickFirstSubject = (list = []) => {
+    if (!Array.isArray(list) || list.length === 0) return null;
     const todayIso = new Date().toISOString().split('T')[0];
     const sorted = [...list].sort((a, b) => String(a.examDate || '').localeCompare(String(b.examDate || '')));
     const firstUpcoming = sorted.find((item) => (item.examDate || '') >= todayIso) || sorted[0];
@@ -84,7 +86,10 @@ export default function DashboardPage() {
       examDate: firstUpcoming.examDate,
       daysLeft
     };
-  })();
+  };
+
+  const firstApproachingSubject = pickFirstSubject(examSchedule?.theoryIa);
+  const firstSeeSubject = pickFirstSubject(examSchedule?.seeSchedule?.exams);
 
   const handleRequestTimetable = async () => {
     setRequestingTimetable(true);
@@ -111,11 +116,15 @@ export default function DashboardPage() {
         const nextFeatured = (res.data.featuredListings || []).slice(0, 4);
         const nextSchedule = res.data.schedule || null;
         const nextAvailable = res.data.scheduleAvailable ?? true;
+        const nextIaAvailable = res.data.iaAvailable ?? Boolean(nextSchedule?.theoryIa?.length);
+        const nextSeeAvailable = Boolean(res.data.seeAvailable ?? nextSchedule?.seeSchedule?.exams?.length);
         const nextRequested = Boolean(res.data.hasRequestedTimetable);
         setEvents(nextEvents);
         setFeaturedListings(nextFeatured);
         setExamSchedule(nextSchedule);
         setScheduleAvailable(nextAvailable);
+        setIaAvailable(nextIaAvailable);
+        setSeeAvailable(nextSeeAvailable);
         setHasRequestedTimetable(nextRequested);
         if (isAuthenticated) {
           setTabCache('dashboard_v1', {
@@ -123,8 +132,11 @@ export default function DashboardPage() {
             featuredListings: nextFeatured,
             schedule: nextSchedule,
             scheduleAvailable: nextAvailable,
+            iaAvailable: nextIaAvailable,
+            seeAvailable: nextSeeAvailable,
             hasRequestedTimetable: nextRequested,
-            nextTheory: res.data.nextTheory || null
+            nextTheory: res.data.nextTheory || null,
+            nextSee: res.data.nextSee || null
           });
         }
       })
@@ -475,45 +487,15 @@ export default function DashboardPage() {
       ) : (
         <>
       {/* ============================================================== */}
-      {/* 2. APPROACHING IA BANNER / MISSING SEMESTER REQUEST            */}
+      {/* 2. APPROACHING IA / SEE BANNER & MISSING TIMETABLE REQUEST     */}
       {/* ============================================================== */}
-      {!scheduleAvailable ? (
-        <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Calendar size={18} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                Timetable Not Uploaded Yet for Semester {user?.semester || ''}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                {user?.department || 'Your department'} IA &amp; SEE exam circular hasn&apos;t been added yet. Request admins to upload it.
-              </p>
-            </div>
-          </div>
-
-          {hasRequestedTimetable ? (
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold shrink-0 self-start sm:self-center">
-              <CheckCircle2 size={14} />
-              <span>Requested ✓</span>
-            </span>
-          ) : (
-            <button
-              type="button"
-              disabled={requestingTimetable}
-              onClick={handleRequestTimetable}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shrink-0 self-start sm:self-center transition-colors"
-            >
-              <Send size={13} />
-              <span>{requestingTimetable ? 'Sending...' : 'Request Timetable'}</span>
-            </button>
-          )}
-        </div>
-      ) : firstApproachingSubject ? (
+      {iaAvailable && firstApproachingSubject ? (
         <button
           type="button"
-          onClick={() => setShowExamModal(true)}
+          onClick={() => {
+            setExamModalTab('theory');
+            setShowExamModal(true);
+          }}
           className="w-full text-left p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-rose-50 via-white to-indigo-50/70 dark:from-rose-950/35 dark:via-slate-900 dark:to-indigo-950/35 border border-rose-200/80 dark:border-rose-900/50 shadow-xs hover:border-rose-300 dark:hover:border-rose-700 transition-all group flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <div className="flex items-center gap-3.5 min-w-0">
@@ -546,7 +528,83 @@ export default function DashboardPage() {
             <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
           </div>
         </button>
-      ) : null}
+      ) : (
+        <div className="space-y-3">
+          {seeAvailable && firstSeeSubject && (
+            <button
+              type="button"
+              onClick={() => {
+                setExamModalTab('see');
+                setShowExamModal(true);
+              }}
+              className="w-full text-left p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-indigo-50 via-white to-violet-50/70 dark:from-indigo-950/35 dark:via-slate-900 dark:to-violet-950/35 border border-indigo-200/80 dark:border-indigo-900/50 shadow-xs hover:border-indigo-300 dark:hover:border-indigo-700 transition-all group flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-500/25 shrink-0">
+                  <Calendar size={20} />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs sm:text-sm font-black text-indigo-700 dark:text-indigo-300">
+                      {firstSeeSubject.daysLeft === 0
+                        ? 'SEE Starting Today'
+                        : firstSeeSubject.daysLeft === 1
+                        ? 'SEE Starting Tomorrow'
+                        : firstSeeSubject.daysLeft > 1
+                        ? `SEE Approaching in ${firstSeeSubject.daysLeft} days`
+                        : 'Draft SEE Schedule'}
+                    </span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/90 dark:bg-slate-800 border border-indigo-200/70 dark:border-indigo-800/70 text-slate-600 dark:text-slate-300">
+                      Sem {examSchedule?.semester || user?.semester}
+                    </span>
+                  </div>
+                  <p className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                    {firstSeeSubject.name}
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-indigo-600 dark:text-indigo-300 group-hover:bg-indigo-600 group-hover:text-white group-hover:border-indigo-600 transition-colors shrink-0 self-start sm:self-center">
+                <span>View SEE Schedule</span>
+                <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+              </div>
+            </button>
+          )}
+
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/50 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Calendar size={18} />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  IA Timetable Not Uploaded Yet for Semester {user?.semester || ''}
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  {user?.department || 'Your department'} IA circular hasn&apos;t been added yet. Request admins to upload it.
+                </p>
+              </div>
+            </div>
+
+            {hasRequestedTimetable ? (
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold shrink-0 self-start sm:self-center">
+                <CheckCircle2 size={14} />
+                <span>Requested ✓</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={requestingTimetable}
+                onClick={handleRequestTimetable}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold shrink-0 self-start sm:self-center transition-colors"
+              >
+                <Send size={13} />
+                <span>{requestingTimetable ? 'Sending...' : 'Request Timetable'}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
         </>
       )}
 
@@ -794,6 +852,7 @@ export default function DashboardPage() {
             isOpen={showExamModal}
             onClose={() => setShowExamModal(false)}
             user={user}
+            initialTab={examModalTab}
             onRequested={() => setHasRequestedTimetable(true)}
           />
         </Suspense>

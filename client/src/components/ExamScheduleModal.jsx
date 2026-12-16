@@ -35,11 +35,12 @@ function formatDaysLeftBadge(daysLeft) {
   return `In ${daysLeft} days`;
 }
 
-export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }) {
+export default function ExamScheduleModal({ isOpen, onClose, user, onRequested, initialTab = 'theory' }) {
   if (!isOpen) return null;
 
-  const [activeTab, setActiveTab] = useState('theory'); // 'theory' | 'lab' | 'see'
+  const [activeTab, setActiveTab] = useState(initialTab || 'theory'); // 'theory' | 'lab' | 'see'
   const [showAllCircularSubjects, setShowAllCircularSubjects] = useState(false);
+  const [showAllSeeSubjects, setShowAllSeeSubjects] = useState(false);
   const [scheduleData, setScheduleData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [editingBatch, setEditingBatch] = useState(null);
@@ -132,6 +133,8 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }
   const allSubjects = schedule?.allCircularSubjects || theoryCore;
   const displayedTheory = showAllCircularSubjects ? allSubjects : theoryCore;
   const seeExams = schedule?.seeSchedule?.exams || [];
+  const allSeeExams = schedule?.seeSchedule?.allExams || seeExams;
+  const displayedSee = showAllSeeSubjects ? allSeeExams : seeExams;
 
   const nextDaysBadge = formatDaysLeftBadge(nextTheory?.daysLeft);
 
@@ -324,8 +327,26 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }
               )}
 
               {displayedTheory.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400">
-                  No Theory IA entries listed yet.
+                <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-center space-y-3">
+                  <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                    No Theory IA timetable uploaded yet for Semester {schedule?.semester || user?.semester}.
+                  </p>
+                  {scheduleData?.hasRequestedTimetable ? (
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                      <CheckCircle2 size={14} />
+                      <span>IA Timetable Requested ✓</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={requesting}
+                      onClick={handleRequestTimetable}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold transition-colors"
+                    >
+                      <Send size={13} />
+                      <span>{requesting ? 'Sending Request...' : 'Request IA Timetable'}</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 displayedTheory.map((exam, idx) => {
@@ -545,9 +566,16 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }
               <div className="p-4 rounded-2xl bg-slate-900 text-white space-y-2.5">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
-                      Semester End Examinations (SEE)
-                    </span>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-300">
+                        Semester End Examinations (SEE)
+                      </span>
+                      {schedule?.seeSchedule?.isDraft && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                          Draft Timetable
+                        </span>
+                      )}
+                    </div>
                     <h3 className="text-sm sm:text-base font-black mt-0.5">
                       {schedule?.seeSchedule?.title || schedule?.seeFinals?.title || 'VTU Semester End Examinations (SEE)'}
                     </h3>
@@ -562,9 +590,41 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }
                 </p>
               </div>
 
-              {seeExams.length > 0 ? (
+              {allSeeExams.length > seeExams.length && (
+                <div className="flex items-center justify-between gap-2 px-1">
+                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Showing {showAllSeeSubjects ? 'all subjects from official SEE circular' : 'your branch SEE schedule'}
+                  </span>
+                  <div className="flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSeeSubjects(false)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        !showAllSeeSubjects
+                          ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      My Branch ({seeExams.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowAllSeeSubjects(true)}
+                      className={`px-2.5 py-1 rounded-lg transition-colors ${
+                        showAllSeeSubjects
+                          ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-xs'
+                          : 'text-slate-500'
+                      }`}
+                    >
+                      All Sem {schedule?.semester} ({allSeeExams.length})
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {displayedSee.length > 0 ? (
                 <div className="space-y-2.5">
-                  {seeExams.map((exam, idx) => (
+                  {displayedSee.map((exam, idx) => (
                     <div
                       key={`${exam.code || 'see'}-${idx}`}
                       className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
@@ -577,6 +637,11 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested }
                           {exam.code && (
                             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold">
                               {exam.code}
+                            </span>
+                          )}
+                          {exam.scheme && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-semibold">
+                              {exam.scheme}
                             </span>
                           )}
                         </div>

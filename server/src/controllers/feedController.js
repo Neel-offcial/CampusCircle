@@ -462,8 +462,11 @@ export async function getDashboardBootstrap(req, res) {
       featuredListings: listings.slice(0, 4),
       schedule: examData?.schedule || null,
       scheduleAvailable: examData ? Boolean(examData.scheduleAvailable) : true,
+      iaAvailable: examData ? Boolean(examData.iaAvailable) : true,
+      seeAvailable: examData ? Boolean(examData.seeAvailable) : false,
       hasRequestedTimetable: Boolean(examData?.hasRequestedTimetable),
-      nextTheory: examData?.nextTheory || null
+      nextTheory: examData?.nextTheory || null,
+      nextSee: examData?.nextSee || null
     });
   } catch (err) {
     console.error('[Feed] Dashboard bootstrap error:', err);

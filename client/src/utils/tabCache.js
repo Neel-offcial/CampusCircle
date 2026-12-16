@@ -93,8 +93,11 @@ export function scheduleAppPrefetch({ isAuthenticated, user }) {
             featuredListings: (res.data.featuredListings || []).slice(0, 4),
             schedule: res.data.schedule || null,
             scheduleAvailable: res.data.scheduleAvailable ?? true,
+            iaAvailable: res.data.iaAvailable ?? true,
+            seeAvailable: Boolean(res.data.seeAvailable),
             hasRequestedTimetable: Boolean(res.data.hasRequestedTimetable),
-            nextTheory: res.data.nextTheory || null
+            nextTheory: res.data.nextTheory || null,
+            nextSee: res.data.nextSee || null
           });
         }),
       !getTabCache('marketplace_all__recent') &&
