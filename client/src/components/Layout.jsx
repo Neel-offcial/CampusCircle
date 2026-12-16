@@ -77,10 +77,29 @@ export default function Layout() {
           onToggleMobileMenu={() => setIsMobileNavOpen((prev) => !prev)}
         />
 
-        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8">
-          <Suspense fallback={<FeedPostSkeleton count={2} />}>
-            <Outlet context={{ searchQuery, onOpenCreateGroup: () => setIsCreateGroupOpen(true) }} />
-          </Suspense>
+        <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8 flex flex-col">
+          <div className="flex-1">
+            <Suspense fallback={<FeedPostSkeleton count={2} />}>
+              <Outlet context={{ searchQuery, onOpenCreateGroup: () => setIsCreateGroupOpen(true) }} />
+            </Suspense>
+          </div>
+
+          <footer className="mt-8 pt-3.5 border-t border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500 select-none">
+            <div className="inline-flex items-center gap-1.5 font-medium">
+              <span className="w-4 h-4 rounded-md bg-gradient-to-tr from-indigo-600 to-violet-500 inline-flex items-center justify-center text-white font-bold text-[9px]">
+                C
+              </span>
+              <span className="font-semibold text-slate-500 dark:text-slate-400">CampusCircle</span>
+              <span>•</span>
+              <span>Atria Campus Companion</span>
+            </div>
+            <a
+              href={typeof window !== 'undefined' ? window.location.origin : '/'}
+              className="font-mono text-[11px] text-indigo-500/80 dark:text-indigo-400/80 hover:text-indigo-600 dark:hover:text-indigo-300 transition-colors"
+            >
+              {typeof window !== 'undefined' ? window.location.origin : 'CampusCircle'}
+            </a>
+          </footer>
         </main>
       </div>
 
