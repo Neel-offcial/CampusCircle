@@ -49,13 +49,23 @@ function mapScheduleToExamEvents(sched) {
       date: t.examDate,
       title: `${t.name} (IA)`,
       category: 'exam',
-      description: 'Upcoming Internal Assessment'
+      description: t.startTime
+        ? `Internal Assessment (${t.startTime}${t.endTime ? ` – ${t.endTime}` : ''})`
+        : 'Upcoming Internal Assessment'
     })),
     ...(sched.labIa || []).map((l) => ({
       date: l.examDate,
       title: `${l.name} (${l.batch})`,
       category: 'exam',
       description: `Lab IA — Batch ${l.batch}`
+    })),
+    ...(sched.seeSchedule?.exams || []).map((e) => ({
+      date: e.examDate,
+      title: `${e.name} (SEE)`,
+      category: 'exam',
+      description: e.startTime
+        ? `Semester End Exam (${e.code || ''} • ${e.startTime}${e.endTime ? ` – ${e.endTime}` : ''})`
+        : `Semester End Exam${e.code ? ` (${e.code})` : ''}`
     }))
   ].filter((e) => e.date);
 }

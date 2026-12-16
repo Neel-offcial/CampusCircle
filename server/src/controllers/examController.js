@@ -77,7 +77,7 @@ export const DEFAULT_EXAM_SCHEDULE = {
     title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
     commencingDate: '2027-01-22',
     eligibilityNotice: 'Strict VTU requirement: Minimum 75% attendance in each course and 20/50 CIE passing marks.',
-    hallTicketsRelease: 'Expected Jan 2027'
+    hallTicketsRelease: '2027-01-07'
   }
 };
 
@@ -224,7 +224,7 @@ export async function fetchSchedulePayloadForUser(user) {
         title: 'Draft Timetable for Eligible students of Dec 2026 – Jan 2027 SEE',
         commencingDate: draftSee.commencingDate,
         eligibilityNotice: 'Strict VTU requirement: Minimum 75% attendance in each course and 20/50 CIE passing marks.',
-        hallTicketsRelease: 'Expected Jan 2027'
+        hallTicketsRelease: '2027-01-07'
       },
       createdAt: new Date().toISOString()
     });

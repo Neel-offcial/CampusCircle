@@ -10,14 +10,24 @@ export const ACADEMIC_CALENDAR_EVENTS = [
   { date: '2026-11-01', title: 'Kannada Rajyotsava (Holiday)', category: 'holiday', description: 'Karnataka state formation day holiday.' },
   { date: '2026-11-08', title: 'Naraka Chaturdashi (Holiday)', category: 'holiday', description: 'Deepavali festival holiday.' },
   { date: '2026-11-10', title: 'Balipadyami / Deepavali (Holiday)', category: 'holiday', description: 'Deepavali festival holiday.' },
-  { date: '2026-12-04', title: 'Internal Assessment II Commences', category: 'exam', description: 'CIE-II theory evaluations begin across sections.' },
   { date: '2026-12-12', title: '2nd Saturday Campus Holiday', category: 'holiday', description: 'Monthly second Saturday non-working holiday.' },
-  { date: '2026-12-19', title: 'Last Working Day (Odd Semester)', category: 'milestone', description: 'Final day for attendance closure & CIE marks submission.' },
+  { date: '2026-12-16', title: 'IPCC Batch List Submission Deadline', category: 'milestone', description: 'Last date for departments to submit IPCC batch list to the Exam Section.' },
+  { date: '2026-12-21', title: 'CIE / Internal Assessment II Commences', category: 'exam', description: 'V Sem CIE-II theory evaluations begin (Dec 21 – Dec 24).' },
+  { date: '2026-12-24', title: 'CIE / Internal Assessment II Concludes', category: 'exam', description: 'Final day of V Sem CIE-II theory examinations.' },
   { date: '2026-12-25', title: 'Christmas Day (Holiday)', category: 'holiday', description: 'Public holiday — campus closed.' },
+  { date: '2026-12-28', title: 'IPCC Lab Exams & Exam Application Open', category: 'exam', description: 'IPCC Courses Lab Examination & SEE Exam Application window (Dec 28 – Jan 02).' },
   { date: '2027-01-01', title: 'New Year Holiday', category: 'holiday', description: 'New Year public holiday.' },
-  { date: '2027-01-12', title: 'VTU Semester End Exams (SEE) Begin', category: 'exam', description: 'University theory end-semester examinations commence.' },
+  { date: '2027-01-02', title: 'Last Working Day (Odd Semester)', category: 'milestone', description: 'Last working day & closing date for IPCC Lab Exams and Exam Application submission.' },
+  { date: '2027-01-04', title: 'BoE Meeting Window Begins', category: 'milestone', description: 'Board of Examiners (BoE) meeting schedule (Jan 04 – Jan 08).' },
+  { date: '2027-01-05', title: 'CIA Marks Entry & Student Eligibility', category: 'milestone', description: 'Final CIA marks entry and academic eligibility verification.' },
+  { date: '2027-01-07', title: 'SEE Hall Ticket Generation', category: 'milestone', description: 'Semester End Examination hall tickets generated for eligible students.' },
+  { date: '2027-01-09', title: 'ASIP SEE Lab Examination', category: 'exam', description: 'ASIP Semester End Lab Examination.' },
+  { date: '2027-01-11', title: 'SEE Lab Examinations Commence', category: 'exam', description: 'External SEE Practical Lab Examinations window (Jan 11 – Jan 20).' },
   { date: '2027-01-14', title: 'Makara Sankranti (Holiday)', category: 'holiday', description: 'Harvest festival holiday.' },
-  { date: '2027-01-26', title: 'Republic Day (Holiday)', category: 'holiday', description: 'National holiday.' }
+  { date: '2027-01-20', title: 'SEE Lab Examinations Conclude', category: 'exam', description: 'Final day of SEE Practical Lab Examinations.' },
+  { date: '2027-01-21', title: 'SEE Theory Examinations Commence', category: 'exam', description: 'Dec 2026 – Jan 2027 Semester End Theory Examinations begin (Jan 21 – Feb 13).' },
+  { date: '2027-01-26', title: 'Republic Day (Holiday)', category: 'holiday', description: 'National holiday.' },
+  { date: '2027-02-13', title: 'SEE Theory Examinations Conclude', category: 'exam', description: 'Final day of Dec 2026 – Jan 2027 Semester End Theory Examinations.' }
 ];
 
 export function formatIsoDate(dateObj) {
