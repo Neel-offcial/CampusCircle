@@ -7,8 +7,10 @@ import {
   Flame,
   Users,
   Menu,
-  X
+  X,
+  WifiOff
 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import Sidebar, { SidebarContent } from './Sidebar';
 import Navbar from './Navbar';
 import EduVerificationModal from './EduVerificationModal';
@@ -17,6 +19,7 @@ import { FeedPostSkeleton } from './SkeletonCards';
 import { preloadRouteChunk } from '../utils/routeLoaders';
 
 export default function Layout() {
+  const { isOffline } = useAuth();
   const [isVerifyOpen, setIsVerifyOpen] = useState(false);
   const [isCreateGroupOpen, setIsCreateGroupOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
@@ -76,6 +79,13 @@ export default function Layout() {
           setSearchQuery={setSearchQuery}
           onToggleMobileMenu={() => setIsMobileNavOpen((prev) => !prev)}
         />
+
+        {isOffline && (
+          <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/70 px-4 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-center gap-2 font-medium">
+            <WifiOff size={14} className="shrink-0" />
+            <span>You are offline — showing cached campus data. Your session stays signed in.</span>
+          </div>
+        )}
 
         <main className="flex-1 p-3.5 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto pb-24 lg:pb-8 flex flex-col">
           <div className="flex-1">

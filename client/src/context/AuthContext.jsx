@@ -19,14 +19,23 @@ function readStoredGuestExpiresAt(token) {
   }
 }
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
+function readStoredUser() {
+  try {
     const saved = localStorage.getItem('campuscircle_user');
     return saved ? JSON.parse(saved) : null;
-  });
+  } catch {
+    return null;
+  }
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(readStoredUser);
   const [token, setToken] = useState(() => localStorage.getItem('campuscircle_token'));
-  const [loading, setLoading] = useState(() => !(localStorage.getItem('campuscircle_token') && localStorage.getItem('campuscircle_user')));
+  const [loading, setLoading] = useState(() => !(localStorage.getItem('campuscircle_token') && readStoredUser()));
   const [tourRunOpen, setTourRunOpen] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
 
   const initialGuestExp = !localStorage.getItem('campuscircle_token')
     ? readStoredGuestExpiresAt(localStorage.getItem(GUEST_TOKEN_KEY))
@@ -52,17 +61,39 @@ export function AuthProvider({ children }) {
     let active = true;
     async function verifyUserOrGuest() {
       if (token) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          if (active) {
+            setIsOffline(true);
+            setGuestExpired(false);
+            setAuthGateOpen(false);
+            setGuestSessionReady(true);
+            setLoading(false);
+          }
+          return;
+        }
         try {
           const res = await api.get('/auth/me');
           if (!active) return;
+          setIsOffline(false);
           setUser(res.data.user);
           localStorage.setItem('campuscircle_user', JSON.stringify(res.data.user));
           setGuestExpired(false);
           setAuthGateOpen(false);
           setGuestSessionReady(true);
         } catch (err) {
-          console.error('Session expired or invalid:', err);
-          logout();
+          if (!active) return;
+          const status = err?.response?.status;
+          // Only log out when server explicitly invalidates token (401/403).
+          // Keep cached session intact when offline, timed out, or server unreachable.
+          if (status === 401 || status === 403) {
+            console.error('Session expired or invalid:', err);
+            logout();
+          } else {
+            if (!err?.response) setIsOffline(true);
+            setGuestExpired(false);
+            setAuthGateOpen(false);
+            setGuestSessionReady(true);
+          }
         }
         if (active) setLoading(false);
         return;
@@ -106,6 +137,34 @@ export function AuthProvider({ children }) {
       active = false;
     };
   }, [token]);
+
+  // Sync online/offline state and re-verify session automatically when connectivity returns
+  useEffect(() => {
+    const handleOffline = () => setIsOffline(true);
+    const handleOnline = async () => {
+      setIsOffline(false);
+      const activeToken = localStorage.getItem('campuscircle_token');
+      if (!activeToken) return;
+      try {
+        const res = await api.get('/auth/me');
+        if (res.data?.user) {
+          setUser(res.data.user);
+          localStorage.setItem('campuscircle_user', JSON.stringify(res.data.user));
+        }
+      } catch (err) {
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          logout();
+        }
+      }
+    };
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
 
   // Live 15s countdown synchronized to server-signed expiresAt
   useEffect(() => {
@@ -242,6 +301,7 @@ export function AuthProvider({ children }) {
         user,
         token,
         loading,
+        isOffline,
         isAuthenticated: Boolean(token && user),
         isVerified: Boolean(user?.isVerified),
         guestRemainingSeconds,
