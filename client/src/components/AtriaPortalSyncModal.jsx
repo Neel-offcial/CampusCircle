@@ -7,7 +7,9 @@ import {
   AlertCircle,
   X,
   ExternalLink,
-  ShieldCheck
+  ShieldCheck,
+  KeyRound,
+  ArrowLeft
 } from 'lucide-react';
 import api from '../services/api';
 
@@ -16,10 +18,29 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
   const [password, setPassword] = useState('');
   const [rememberUsn, setRememberUsn] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [otpStep, setOtpStep] = useState(null); // { otpSessionId, promptText, canResend }
+  const [otpCode, setOtpCode] = useState('');
 
   if (!isOpen) return null;
+
+  const completeSyncSuccess = (data) => {
+    setSuccessMsg(data.message || 'Records successfully synced from Atria Digital Campus!');
+    setPassword('');
+    setOtpCode('');
+    setOtpStep(null);
+
+    if (onSuccess) {
+      onSuccess(data);
+    }
+
+    setTimeout(() => {
+      onClose();
+      setSuccessMsg('');
+    }, 1500);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -43,17 +64,18 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
         localStorage.setItem('atria_portal_usn', cleanUsn);
       }
 
-      setSuccessMsg(res.data.message || 'Records successfully synced from Atria Digital Campus!');
-      setPassword('');
-
-      if (onSuccess) {
-        onSuccess(res.data);
+      if (res.data?.requiresOtp && res.data?.otpSessionId) {
+        setPassword('');
+        setOtpCode('');
+        setOtpStep({
+          otpSessionId: res.data.otpSessionId,
+          promptText: res.data.promptText || 'Enter the 6-digit OTP sent to your Atria email.',
+          canResend: Boolean(res.data.canResend)
+        });
+        return;
       }
 
-      setTimeout(() => {
-        onClose();
-        setSuccessMsg('');
-      }, 1500);
+      completeSyncSuccess(res.data);
     } catch (err) {
       setError(
         err.response?.data?.message ||
@@ -61,6 +83,47 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    if (!otpCode.trim()) {
+      setError('Please enter the 6-digit OTP sent to your email.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccessMsg('');
+
+    try {
+      const res = await api.post('/attendance/portal-verify-otp', {
+        otpSessionId: otpStep.otpSessionId,
+        otp: otpCode.trim()
+      });
+      completeSyncSuccess(res.data);
+    } catch (err) {
+      setError(err.response?.data?.message || 'OTP verification failed. Please check the code and retry.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!otpStep?.otpSessionId) return;
+    setResending(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      const res = await api.post('/attendance/portal-resend-otp', {
+        otpSessionId: otpStep.otpSessionId
+      });
+      setSuccessMsg(res.data?.message || 'New OTP requested from Atria Digital Campus.');
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not resend OTP. Go back and sign in again.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -104,6 +167,85 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
           </div>
         )}
 
+        {otpStep ? (
+          <form onSubmit={handleVerifyOtp} className="space-y-3.5">
+            <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-xs text-indigo-900 dark:text-indigo-200 space-y-1">
+              <div className="flex items-center gap-1.5 font-bold">
+                <KeyRound size={14} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                <span>Atria Portal OTP Verification</span>
+              </div>
+              <p className="text-[11px] text-indigo-700 dark:text-indigo-300 leading-relaxed">
+                {otpStep.promptText}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                6-Digit OTP *
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                autoFocus
+                required
+                maxLength={10}
+                disabled={loading}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\s+/g, ''))}
+                placeholder="Enter 6-digit OTP"
+                className="w-full px-3.5 py-2.5 text-center text-sm font-mono font-bold tracking-[0.35em] rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[11px]">
+              <button
+                type="button"
+                disabled={loading || resending}
+                onClick={() => {
+                  setOtpStep(null);
+                  setOtpCode('');
+                  setError('');
+                  setSuccessMsg('');
+                }}
+                className="text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 font-semibold flex items-center gap-1"
+              >
+                <ArrowLeft size={13} />
+                <span>Back to Login</span>
+              </button>
+
+              {otpStep.canResend && (
+                <button
+                  type="button"
+                  disabled={loading || resending}
+                  onClick={handleResendOtp}
+                  className="text-indigo-600 dark:text-indigo-400 hover:underline font-bold disabled:opacity-50"
+                >
+                  {resending ? 'Resending...' : 'Resend OTP'}
+                </button>
+              )}
+            </div>
+
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    <span>Verifying OTP &amp; Extracting Records...</span>
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={15} />
+                    <span>Verify OTP &amp; Sync Records</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        ) : (
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
             <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
@@ -184,6 +326,7 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

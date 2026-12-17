@@ -1,8 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { CONFIG } from '../config/index.js';
 import { db } from '../db/db.js';
-import { fetchAtriaPortalRecords } from '../services/atriaPortalService.js';
+import {
+  fetchAtriaPortalRecords,
+  verifyAtriaPortalOtp,
+  resendAtriaPortalOtp
+} from '../services/atriaPortalService.js';
 import { parseTimetableWithGemini, parseAllTimetablesWithGemini } from '../services/timetableParserService.js';
 import { isSuperAdmin } from '../middleware/auth.js';
 import { applyPortalDataToGpa } from './gpaController.js';
@@ -720,9 +725,55 @@ export async function parseExistingTimetableDoc(req, res) {
   }
 }
 
+const pendingPortalOtpSessions = new Map();
+const OTP_SESSION_TTL_MS = 10 * 60 * 1000;
+
+function pruneExpiredOtpSessions() {
+  const now = Date.now();
+  for (const [sid, data] of pendingPortalOtpSessions.entries()) {
+    if (!data || now > data.expiresAt) {
+      pendingPortalOtpSessions.delete(sid);
+    }
+  }
+}
+
+async function persistSyncedPortalRecords(userId, scrapedData) {
+  const attendancePayload = {
+    theory: scrapedData.theory || [],
+    laboratory: scrapedData.laboratory || [],
+    electives: scrapedData.electives || [],
+    extractedAt: scrapedData.extractedAt
+  };
+
+  const existingAtt = await db.findOne('attendanceRecords', { userId });
+  if (existingAtt) {
+    await db.updateById('attendanceRecords', existingAtt._id, {
+      data: attendancePayload,
+      studentUsn: scrapedData.studentUsn
+    });
+  } else {
+    await db.insertOne('attendanceRecords', {
+      userId,
+      studentUsn: scrapedData.studentUsn,
+      data: attendancePayload
+    });
+  }
+
+  const gpaResult = await applyPortalDataToGpa(userId, scrapedData);
+
+  return {
+    message: `✓ Successfully synced ${scrapedData.theory.length} Theory & ${scrapedData.laboratory.length} Lab courses from Atria Portal!`,
+    extractedAt: scrapedData.extractedAt,
+    studentUsn: scrapedData.studentUsn,
+    theoryCount: scrapedData.theory.length,
+    labCount: scrapedData.laboratory.length,
+    gpa: gpaResult
+  };
+}
+
 /**
  * Server-Side Crawler: Authenticate into Atria Digital Campus (EDUApp)
- * and directly extract attendance & IA marks tables.
+ * and directly extract attendance & IA marks tables (or pause cleanly for Atria 2FA OTP).
  */
 export async function crawlerSyncAtriaPortal(req, res) {
   try {
@@ -731,42 +782,87 @@ export async function crawlerSyncAtriaPortal(req, res) {
       return res.status(400).json({ message: 'Atria Portal USN and Password are required.' });
     }
 
-    const scrapedData = await fetchAtriaPortalRecords(username, password);
+    const portalResult = await fetchAtriaPortalRecords(username, password);
 
-    const attendancePayload = {
-      theory: scrapedData.theory || [],
-      laboratory: scrapedData.laboratory || [],
-      electives: scrapedData.electives || [],
-      extractedAt: scrapedData.extractedAt
-    };
-
-    const existingAtt = await db.findOne('attendanceRecords', { userId: req.user._id });
-    if (existingAtt) {
-      await db.updateById('attendanceRecords', existingAtt._id, {
-        data: attendancePayload,
-        studentUsn: scrapedData.studentUsn
+    if (portalResult?.requiresOtp && portalResult.otpSession) {
+      pruneExpiredOtpSessions();
+      const otpSessionId = crypto.randomUUID();
+      pendingPortalOtpSessions.set(otpSessionId, {
+        userId: String(req.user._id),
+        otpSession: portalResult.otpSession,
+        expiresAt: Date.now() + OTP_SESSION_TTL_MS
       });
-    } else {
-      await db.insertOne('attendanceRecords', {
-        userId: req.user._id,
-        studentUsn: scrapedData.studentUsn,
-        data: attendancePayload
+
+      return res.json({
+        requiresOtp: true,
+        otpSessionId,
+        promptText: portalResult.otpSession.promptText,
+        username: portalResult.otpSession.username,
+        canResend: Boolean(portalResult.otpSession.resendUrl)
       });
     }
 
-    // Also sync GPA Profile courses with the freshly scraped marks
-    const gpaResult = await applyPortalDataToGpa(req.user._id, scrapedData);
-
-    res.json({
-      message: `✓ Successfully synced ${scrapedData.theory.length} Theory & ${scrapedData.laboratory.length} Lab courses from Atria Portal!`,
-      extractedAt: scrapedData.extractedAt,
-      studentUsn: scrapedData.studentUsn,
-      theoryCount: scrapedData.theory.length,
-      labCount: scrapedData.laboratory.length,
-      gpa: gpaResult
-    });
+    const responsePayload = await persistSyncedPortalRecords(req.user._id, portalResult);
+    return res.json(responsePayload);
   } catch (err) {
     console.error('[Atria Crawler Error]:', err.message);
     res.status(400).json({ message: err.message || 'Authentication with Atria Digital Campus failed.' });
+  }
+}
+
+/**
+ * Step 2: Complete Atria Portal 2FA Email OTP Verification & Sync Records
+ */
+export async function verifyAtriaPortalOtpSync(req, res) {
+  try {
+    const { otpSessionId, otp } = req.body || {};
+    pruneExpiredOtpSessions();
+
+    const stored = otpSessionId ? pendingPortalOtpSessions.get(String(otpSessionId)) : null;
+    if (!stored || stored.userId !== String(req.user._id) || Date.now() > stored.expiresAt) {
+      if (otpSessionId) pendingPortalOtpSessions.delete(String(otpSessionId));
+      return res.status(410).json({
+        message: 'Atria Portal OTP session expired. Please enter your USN and password again.'
+      });
+    }
+
+    const scrapedData = await verifyAtriaPortalOtp(stored.otpSession, otp);
+    if (scrapedData?.requiresOtp) {
+      return res.status(400).json({
+        message: 'OTP verification did not complete. Please double-check the 6-digit code and try again.'
+      });
+    }
+
+    pendingPortalOtpSessions.delete(String(otpSessionId));
+    const responsePayload = await persistSyncedPortalRecords(req.user._id, scrapedData);
+    return res.json(responsePayload);
+  } catch (err) {
+    console.error('[Atria OTP Verify Error]:', err.message);
+    res.status(400).json({ message: err.message || 'OTP verification failed.' });
+  }
+}
+
+/**
+ * Optional Step 2b: Trigger Atria Portal Resend OTP on active pending session
+ */
+export async function resendAtriaPortalOtpSync(req, res) {
+  try {
+    const { otpSessionId } = req.body || {};
+    pruneExpiredOtpSessions();
+
+    const stored = otpSessionId ? pendingPortalOtpSessions.get(String(otpSessionId)) : null;
+    if (!stored || stored.userId !== String(req.user._id) || Date.now() > stored.expiresAt) {
+      if (otpSessionId) pendingPortalOtpSessions.delete(String(otpSessionId));
+      return res.status(410).json({
+        message: 'Atria Portal OTP session expired. Please enter your USN and password again.'
+      });
+    }
+
+    const resendResult = await resendAtriaPortalOtp(stored.otpSession);
+    stored.expiresAt = Date.now() + OTP_SESSION_TTL_MS;
+    return res.json(resendResult);
+  } catch (err) {
+    console.error('[Atria OTP Resend Error]:', err.message);
+    res.status(400).json({ message: err.message || 'Failed to resend Atria Portal OTP.' });
   }
 }
