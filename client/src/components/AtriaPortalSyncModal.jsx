@@ -12,6 +12,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import api from '../services/api';
+import OtpCodeInput from './OtpCodeInput';
 
 export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
   const [usn, setUsn] = useState(() => localStorage.getItem('atria_portal_usn') || '');
@@ -183,17 +184,18 @@ export default function AtriaPortalSyncModal({ isOpen, onClose, onSuccess }) {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 6-Digit OTP *
               </label>
-              <input
-                type="text"
-                inputMode="numeric"
+              <OtpCodeInput
                 autoFocus
-                required
-                maxLength={10}
+                maxLength={6}
                 disabled={loading}
                 value={otpCode}
-                onChange={(e) => setOtpCode(e.target.value.replace(/\s+/g, ''))}
-                placeholder="Enter 6-digit OTP"
-                className="w-full px-3.5 py-2.5 text-center text-sm font-mono font-bold tracking-[0.35em] rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                onChange={(val) => {
+                  setError('');
+                  setOtpCode(val);
+                }}
+                onPasteError={(msg) => setError(msg)}
+                placeholder="000000"
+                className="pl-3.5 py-2.5 text-center text-sm font-mono font-bold tracking-[0.35em] rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
 

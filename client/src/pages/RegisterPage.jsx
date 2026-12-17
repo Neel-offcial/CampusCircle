@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Lock, User, Mail, AlertCircle, ArrowRight, CheckCircle2, RefreshCw, KeyRound, ArrowLeft, ShieldCheck, ExternalLink } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import OtpCodeInput from '../components/OtpCodeInput';
 
 export default function RegisterPage() {
   const [searchParams] = useSearchParams();
@@ -163,7 +164,7 @@ export default function RegisterPage() {
                 required
                 value={formData.fullName}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                placeholder="e.g. Neel Kumar Gupta"
+                placeholder="e.g. John Doe"
                 className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
@@ -177,7 +178,7 @@ export default function RegisterPage() {
                 required
                 value={formData.username}
                 onChange={(e) => setFormData({ ...formData, username: e.target.value })}
-                placeholder="e.g. neelkumar_26"
+                placeholder="e.g. username123"
                 className="w-full px-3.5 py-2 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
               />
             </div>
@@ -192,7 +193,7 @@ export default function RegisterPage() {
                   required
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  placeholder="e.g. student.22cs@atria.edu or personal email"
+                  placeholder="e.g. USN@atria.edu or personal email"
                   className="w-full px-3.5 py-2 pl-9 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
                 />
                 <Mail size={14} className="absolute left-3 top-2.5 text-slate-400" />
@@ -314,14 +315,15 @@ export default function RegisterPage() {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5 text-center">
                 Enter 6-Digit OTP Code
               </label>
-              <input
-                type="text"
-                required
+              <OtpCodeInput
+                autoFocus
                 maxLength={6}
+                disabled={loading}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
+                onChange={setOtp}
+                onPasteError={setError}
                 placeholder="000000"
-                className="w-full text-center tracking-[0.4em] font-mono text-2xl py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-bold"
+                className="text-center tracking-[0.4em] font-mono text-2xl pl-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-bold"
               />
             </div>
 

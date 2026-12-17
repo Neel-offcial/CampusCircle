@@ -14,6 +14,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import api from '../services/api';
+import OtpCodeInput from '../components/OtpCodeInput';
 
 export default function ForgotPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -211,15 +212,15 @@ export default function ForgotPasswordPage() {
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 6-Digit Reset Code
               </label>
-              <input
-                type="text"
-                required
+              <OtpCodeInput
+                autoFocus
                 maxLength={6}
                 disabled={resetDone}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ''))}
+                onChange={setOtp}
+                onPasteError={setError}
                 placeholder="000000"
-                className="w-full text-center tracking-[0.4em] font-mono text-xl py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-bold"
+                className="text-center tracking-[0.4em] font-mono text-xl pl-4 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 font-bold"
               />
             </div>
 
