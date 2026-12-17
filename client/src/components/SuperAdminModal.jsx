@@ -22,7 +22,9 @@ import {
   Trash2,
   RotateCcw,
   Plus,
-  Edit2
+  Edit2,
+  BarChart3,
+  Users
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -46,6 +48,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [uploadMode, setUploadMode] = useState('timetable'); // 'timetable' | 'exam_circular'
   const [examCircularType, setExamCircularType] = useState('auto'); // 'auto' | 'theory_ia' | 'see' | 'lab_ia'
   const [timetableRequests, setTimetableRequests] = useState([]);
+  const [analyticsData, setAnalyticsData] = useState(null);
 
   // Manual (No-AI) Exam Editor state
   const [manualSem, setManualSem] = useState('V');
@@ -113,6 +116,9 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
         setModAuditLogs(res.data.auditLogs || []);
       } else if (activeTab === 'manual_exams') {
         await loadManualSchedule(manualSem, manualDept);
+      } else if (activeTab === 'analytics') {
+        const res = await api.get('/admin/analytics');
+        setAnalyticsData(res.data || null);
       } else {
         const [resDocs, resReqs] = await Promise.all([
           api.get('/admin/academic-documents'),
@@ -456,6 +462,17 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
           >
             <Calendar size={14} />
             <span>Exam Editor</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('analytics')}
+            className={`flex-1 py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'analytics'
+                ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <BarChart3 size={14} />
+            <span>Analytics</span>
           </button>
         </div>
 
@@ -1081,7 +1098,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                 ))}
               </div>
             </div>
-          ) : (
+          ) : activeTab === 'manual_exams' ? (
             /* TAB 4: MANUAL (NO-AI) EXAM SCHEDULE EDITOR */
             <div className="space-y-4">
               <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex flex-wrap items-center justify-between gap-2">
@@ -1344,6 +1361,135 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   </div>
                 );
               })()}
+            </div>
+          ) : (
+            /* TAB 5: SITE ANALYTICS & VISITORS */
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="text-xs font-black text-slate-900 dark:text-white uppercase tracking-wider flex items-center gap-1.5">
+                    <BarChart3 size={14} className="text-purple-600" />
+                    <span>Website Traffic &amp; Student Adoption</span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400">
+                    Tracking daily unique visitors (guests + signed-in users) since {analyticsData?.allTime?.trackingSince || 'today'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={loadAdminData}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 flex items-center gap-1"
+                >
+                  <RefreshCw size={12} />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="p-3 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-200/70 dark:border-indigo-800/60">
+                  <span className="text-[10px] font-bold uppercase text-indigo-600 dark:text-indigo-300">Today Visitors</span>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {analyticsData?.today?.uniqueVisitors ?? 0}
+                  </p>
+                  <span className="text-[10px] text-slate-500">
+                    {analyticsData?.today?.signedInUsers ?? 0} signed-in • {analyticsData?.today?.guestVisitors ?? 0} guests
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/60">
+                  <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-300">7-Day Visitors</span>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {analyticsData?.last7Days?.uniqueVisitors ?? 0}
+                  </p>
+                  <span className="text-[10px] text-slate-500">
+                    {analyticsData?.last7Days?.pageViews ?? 0} page views
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-purple-50/70 dark:bg-purple-950/40 border border-purple-200/70 dark:border-purple-800/60">
+                  <span className="text-[10px] font-bold uppercase text-purple-600 dark:text-purple-300">All-Time Visitors</span>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {analyticsData?.allTime?.uniqueVisitors ?? 0}
+                  </p>
+                  <span className="text-[10px] text-slate-500">
+                    {analyticsData?.allTime?.pageViews ?? 0} total views
+                  </span>
+                </div>
+                <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/40 border border-amber-200/70 dark:border-amber-800/60">
+                  <span className="text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">Accounts &amp; Syncs</span>
+                  <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
+                    {analyticsData?.platform?.totalUsers ?? 0}
+                  </p>
+                  <span className="text-[10px] text-slate-500">
+                    {analyticsData?.platform?.portalSyncs ?? 0} portal syncs • {analyticsData?.platform?.pushSubscribers ?? 0} push
+                  </span>
+                </div>
+              </div>
+
+              {/* Last 7 Days Daily Breakdown */}
+              <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  Last 7 Days (IST)
+                </h5>
+                <div className="space-y-1.5">
+                  {(analyticsData?.last7Days?.daily || []).map((d) => {
+                    const maxV = Math.max(
+                      1,
+                      ...(analyticsData?.last7Days?.daily || []).map((x) => x.uniqueVisitors || 0)
+                    );
+                    const pct = Math.round(((d.uniqueVisitors || 0) / maxV) * 100);
+                    return (
+                      <div key={d.dateKey} className="flex items-center gap-2.5 text-[11px]">
+                        <span className="w-20 font-mono text-slate-500 shrink-0">{d.dateKey.slice(5)}</span>
+                        <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-700 overflow-hidden">
+                          <div className="h-full bg-indigo-600 rounded-full" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="w-28 text-right font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                          {d.uniqueVisitors} uniq ({d.pageViews} views)
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Top Pages & Registered Users */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                  <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                    Top Pages Visited
+                  </h5>
+                  {(analyticsData?.topPaths || []).length === 0 ? (
+                    <p className="text-[11px] text-slate-400">Visits will appear here after deploy.</p>
+                  ) : (
+                    <div className="space-y-1">
+                      {(analyticsData?.topPaths || []).map((p) => (
+                        <div key={p.path} className="flex items-center justify-between text-xs">
+                          <span className="font-mono text-[11px] text-slate-600 dark:text-slate-300 truncate">{p.path}</span>
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400">{p.views}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 space-y-2">
+                  <h5 className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <Users size={12} className="text-purple-600" />
+                    <span>Registered Users ({analyticsData?.platform?.totalUsers ?? 0})</span>
+                  </h5>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                    {(analyticsData?.recentUsers || []).map((u) => (
+                      <div key={u._id} className="flex items-center justify-between text-[11px] gap-2">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200 truncate">
+                          {u.fullName || u.username} <span className="text-slate-400">@{u.username}</span>
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[9px] font-bold uppercase text-slate-600 dark:text-slate-300 shrink-0">
+                          {u.role}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
           )}
         </div>

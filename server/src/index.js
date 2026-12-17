@@ -30,6 +30,7 @@ import { checkAndDispatchAlerts } from './services/pushNotificationService.js';
 import { isObjectStorageEnabled, getPublicObjectUrl, STORAGE_BUCKET } from './services/storageService.js';
 import { getEmailProviderStatus } from './services/emailService.js';
 import { getPublicKeyStatus } from './utils/confessionCrypto.js';
+import { trackVisit } from './controllers/analyticsController.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -169,6 +170,7 @@ app.use('/api/exams', examRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/share', shareRoutes);
 app.use('/share', shareRoutes);
+app.post('/api/analytics/visit', trackVisit);
 
 // Periodic alert scan for IA (7 days), Assignments (24h), and Events (24h)
 setInterval(() => {

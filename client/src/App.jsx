@@ -1,6 +1,7 @@
-import React, { lazy, Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
+import api from './services/api';
 
 import Layout from './components/Layout';
 import MandatoryAuthModal from './components/MandatoryAuthModal';
@@ -59,11 +60,35 @@ export default function App() {
   } = useAuth();
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const lastTrackedPathRef = useRef('');
 
   useEffect(() => {
     if (loading) return;
     scheduleAppPrefetch({ isAuthenticated, user });
   }, [loading, isAuthenticated, user?._id]);
+
+  // Privacy-safe lightweight visit counter for Admin Analytics (works for both guests & signed-in users)
+  useEffect(() => {
+    const pathKey = `${location.pathname}|${isAuthenticated ? 'auth' : 'guest'}`;
+    if (lastTrackedPathRef.current === pathKey) return;
+    lastTrackedPathRef.current = pathKey;
+
+    let visitorId = '';
+    try {
+      visitorId = localStorage.getItem('campuscircle_visitor_id') || '';
+      if (!visitorId) {
+        visitorId =
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        localStorage.setItem('campuscircle_visitor_id', visitorId);
+      }
+    } catch {
+      visitorId = '';
+    }
+
+    api.post('/analytics/visit', { visitorId, path: location.pathname }).catch(() => {});
+  }, [location.pathname, isAuthenticated]);
 
   const rawRedirect = searchParams.get('redirect') || '/';
   const safeRedirect =

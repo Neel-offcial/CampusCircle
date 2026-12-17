@@ -35,7 +35,8 @@ export const COLLECTION_TABLES = {
   timetableRequests: 'timetable_requests',
   confessionReports: 'confession_reports',
   confessionSuspensions: 'confession_suspensions',
-  confessionAuditLogs: 'confession_audit_logs'
+  confessionAuditLogs: 'confession_audit_logs',
+  siteAnalytics: 'site_analytics'
 };
 
 function createEmptySchema() {
