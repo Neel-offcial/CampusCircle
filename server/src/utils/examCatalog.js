@@ -1,6 +1,18 @@
-export const V_SEM_CIE2_VERSION = 'v-sem-cie2-2026-12-08';
+export const V_SEM_CIE2_VERSION = 'v-sem-cie2-2026-12-17';
 export const V_SEM_SEE_VERSION = 'see-draft-2026-12-15';
 export const V_SEM_LAB_VERSION = 'v-sem-lab-2026-12-28';
+export const ONE_CREDIT_CIE2_VERSION = 'cie2-1credit-2026-12-17';
+
+export const ONE_CREDIT_CIE2_LAB_ROOMS = {
+  'Computer Science and Engineering': '310, 311, 312, 313, 314, 326, 508, 509, 510, 513, G05, A1, A2 (20 Each)',
+  'Computer Science and Design': '310, 311, 312, 313, 314, 326, 508, 509, 510, 513, G05, A1, A2 (20 Each)',
+  'Artificial Intelligence and Machine Learning': '310, 311, 312, 313, 314, 326, 508, 509, 510, 513, G05, A1, A2 (20 Each)',
+  'Information Science and Engineering': '410, 411, 412, 413, 511, 512 (20 Each)',
+  'Electronics and Communication Engineering': '214, 215, 325 (20 Each)',
+  'Mechanical Engineering': 'G06 (40)',
+  'Civil Engineering': 'CAD Lab 207 (20)',
+  'All Departments': 'CSE: 310-314,326,508-513,G05,A1,A2 | ISE: 410-413,511,512 | ECE: 214,215,325 | ME: G06 | CIV: CAD Lab 207 | CoE: A11-A15 | MCA: 523,524'
+};
 
 export const CODE_ALIASES = {
   BAICB501: 'BAINB501',
@@ -13,7 +25,15 @@ export const CODE_ALIASES = {
 
 // Official V Sem CIE-II Circular (Dec 21–24, 2026) — all branches
 export const V_SEM_CIE2_ALL_SUBJECTS = [
-  { code: 'BEFMK506', name: 'Economics and Financial Management', examDate: '2026-12-21', startTime: '10:00 AM', endTime: '12:00 PM' },
+  {
+    code: 'BEFMK506',
+    name: 'Economics and Financial Management',
+    examDate: '2026-12-21',
+    startTime: '10:00 AM',
+    endTime: '11:00 AM',
+    isOneCredit: true,
+    labRoomsByDept: ONE_CREDIT_CIE2_LAB_ROOMS
+  },
   { code: 'BDRSA501', name: 'Design of Reinforced Concrete Structures', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
   { code: 'BVLDC501', name: 'VLSI Design', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
   { code: 'BDBME501', name: 'Data Base Management System', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
@@ -72,7 +92,12 @@ export const EXTRA_SUBJECT_NAMES = {
   BBUHVK306: 'Universal Human Values',
   BCENGK106: 'Communicative English',
   BENGK106: 'Communicative English',
-  BBENGK106: 'Communicative English'
+  BBENGK106: 'Communicative English',
+  BCOIK107: 'Indian Constitution and Engineering Ethics',
+  BCICOK107: 'Indian Constitution and Engineering Ethics',
+  BCKSKK109: 'Samskrutika Kannada',
+  BCKBKK109: 'Balake Kannada',
+  BCSDSK158: 'Sustainable Development, Startup Ecosystem & Project Development'
 };
 
 export const SUBJECT_NAME_BY_CODE = {
@@ -88,7 +113,15 @@ export function resolveSubjectName(code, explicitName = '') {
 }
 
 export const V_SEM_CSE_THEORY_IA = [
-  { code: 'BEFMK506', name: 'Economics and Financial Management', examDate: '2026-12-21', startTime: '10:00 AM', endTime: '12:00 PM' },
+  {
+    code: 'BEFMK506',
+    name: 'Economics and Financial Management',
+    examDate: '2026-12-21',
+    startTime: '10:00 AM',
+    endTime: '11:00 AM',
+    isOneCredit: true,
+    labRoomsByDept: ONE_CREDIT_CIE2_LAB_ROOMS
+  },
   { code: 'BAINB501', name: 'Artificial Intelligence Concepts and Practice', examDate: '2026-12-21', startTime: '02:00 PM', endTime: '04:00 PM' },
   { code: 'BCNSB502', name: 'Computer Networks and Security', examDate: '2026-12-22', startTime: '02:00 PM', endTime: '04:00 PM' },
   { code: 'BIDAB503', name: 'Intelligent Data Analytics', examDate: '2026-12-23', startTime: '02:00 PM', endTime: '04:00 PM' },
@@ -156,6 +189,40 @@ export const I_SEM_SEE_ALL_EXAMS = buildSeeEntries([
   ['2027-02-13', '09:30 AM', '12:30 PM', '2024/2025 Scheme (Backlog/Sup)', ['BPOPB103/203', 'BEMEA203', 'BPEEC203', 'BPMED203', 'BBAIAK103']],
   ['2027-02-13', '02:00 PM', '05:00 PM', '2024/2025 Scheme (Backlog/Sup)', ['BFMED104/204', 'BBKBKK109', 'BBKSKK109', 'BBSDSK158']]
 ]);
+
+export const ONE_CREDIT_CIE2_BY_SEMESTER = {
+  I: [
+    {
+      code: 'BCKSKK109 / BCKBKK109 / BCSDSK158',
+      name: 'Balake Kannada / Samskrutika Kannada / Sustainable Development, Startup Ecosystem & Project Development',
+      examDate: '2026-12-21',
+      startTime: '02:00 PM',
+      endTime: '04:00 PM',
+      isOneCredit: true,
+      labRoomsByDept: ONE_CREDIT_CIE2_LAB_ROOMS
+    },
+    {
+      code: 'BCOIK107',
+      name: 'Indian Constitution and Engineering Ethics',
+      examDate: '2026-12-22',
+      startTime: '01:00 PM',
+      endTime: '02:00 PM',
+      isOneCredit: true,
+      labRoomsByDept: ONE_CREDIT_CIE2_LAB_ROOMS
+    }
+  ],
+  III: [
+    {
+      code: 'BBUHVK306',
+      name: 'Universal Human Values',
+      examDate: '2026-12-22',
+      startTime: '02:00 PM',
+      endTime: '04:00 PM',
+      isOneCredit: true,
+      labRoomsByDept: ONE_CREDIT_CIE2_LAB_ROOMS
+    }
+  ]
+};
 
 export const DEC_2026_SEE_BY_SEMESTER = {
   V: {

@@ -20,7 +20,9 @@ import {
   Copy,
   Eye,
   Trash2,
-  RotateCcw
+  RotateCcw,
+  Plus,
+  Edit2
 } from 'lucide-react';
 import api, { resolveAssetUrl } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -44,6 +46,24 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
   const [uploadMode, setUploadMode] = useState('timetable'); // 'timetable' | 'exam_circular'
   const [examCircularType, setExamCircularType] = useState('auto'); // 'auto' | 'theory_ia' | 'see' | 'lab_ia'
   const [timetableRequests, setTimetableRequests] = useState([]);
+
+  // Manual (No-AI) Exam Editor state
+  const [manualSem, setManualSem] = useState('V');
+  const [manualDept, setManualDept] = useState('All Departments');
+  const [manualCategory, setManualCategory] = useState('theory_ia'); // 'theory_ia' | 'lab_ia' | 'see'
+  const [manualSchedule, setManualSchedule] = useState(null);
+  const [manualLoading, setManualLoading] = useState(false);
+  const [manualSaving, setManualSaving] = useState(false);
+  const [manualEditIndex, setManualEditIndex] = useState(null);
+  const [manualEntry, setManualEntry] = useState({
+    code: '',
+    name: '',
+    examDate: '',
+    startTime: '',
+    endTime: '',
+    room: '',
+    batch: 'ALL'
+  });
 
   // Sync tab when initialTab changes or modal opens
   useEffect(() => {
@@ -71,6 +91,12 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
     }
   }, [activeTab, isOpen]);
 
+  useEffect(() => {
+    if (isOpen && activeTab === 'manual_exams') {
+      loadManualSchedule(manualSem, manualDept);
+    }
+  }, [activeTab, isOpen, manualSem, manualDept]);
+
   if (!isOpen) return null;
 
   async function loadAdminData() {
@@ -85,6 +111,8 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
         setModStats(res.data.stats || null);
         setModItems(res.data.items || []);
         setModAuditLogs(res.data.auditLogs || []);
+      } else if (activeTab === 'manual_exams') {
+        await loadManualSchedule(manualSem, manualDept);
       } else {
         const [resDocs, resReqs] = await Promise.all([
           api.get('/admin/academic-documents'),
@@ -97,6 +125,78 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
       console.error('[Admin] Load data error:', err);
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadManualSchedule(sem = manualSem, dept = manualDept) {
+    setManualLoading(true);
+    try {
+      const res = await api.get(
+        `/exams/admin/schedule?semester=${encodeURIComponent(sem)}&department=${encodeURIComponent(dept)}`
+      );
+      setManualSchedule(res.data.schedule || null);
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Failed to load exam schedule.');
+    } finally {
+      setManualLoading(false);
+    }
+  }
+
+  function resetManualForm() {
+    setManualEditIndex(null);
+    setManualEntry({
+      code: '',
+      name: '',
+      examDate: '',
+      startTime: '',
+      endTime: '',
+      room: '',
+      batch: 'ALL'
+    });
+  }
+
+  async function handleManualSave(e) {
+    e.preventDefault();
+    setManualSaving(true);
+    setMessage('');
+    try {
+      const action = manualEditIndex !== null ? 'update' : 'add';
+      const res = await api.put('/exams/admin/manual', {
+        semester: manualSem,
+        department: manualDept,
+        category: manualCategory,
+        action,
+        index: manualEditIndex,
+        entry: manualEntry
+      });
+      setMessage(`✓ ${res.data.message}`);
+      setManualSchedule(res.data.schedule || null);
+      resetManualForm();
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Failed to save manual entry.');
+    } finally {
+      setManualSaving(false);
+    }
+  }
+
+  async function handleManualDelete(idx) {
+    setManualSaving(true);
+    setMessage('');
+    try {
+      const res = await api.put('/exams/admin/manual', {
+        semester: manualSem,
+        department: manualDept,
+        category: manualCategory,
+        action: 'delete',
+        index: idx
+      });
+      setMessage(`✓ ${res.data.message}`);
+      setManualSchedule(res.data.schedule || null);
+      if (manualEditIndex === idx) resetManualForm();
+    } catch (err) {
+      setMessage(err.response?.data?.message || 'Failed to delete entry.');
+    } finally {
+      setManualSaving(false);
     }
   }
 
@@ -345,6 +445,17 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
           >
             <Upload size={14} />
             <span>Timetable PDF</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('manual_exams')}
+            className={`flex-1 py-2 px-2 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
+              activeTab === 'manual_exams'
+                ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-300 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+            }`}
+          >
+            <Calendar size={14} />
+            <span>Exam Editor</span>
           </button>
         </div>
 
@@ -688,7 +799,7 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                 </div>
               )}
             </div>
-          ) : (
+          ) : activeTab === 'upload' ? (
             /* TAB 3: ADMIN-ONLY TIMETABLE & IA/SEE CIRCULAR EXTRACTOR */
             <div className="space-y-4">
               {timetableRequests.filter((r) => r.status === 'pending').length > 0 && (
@@ -969,6 +1080,270 @@ export default function SuperAdminModal({ isOpen, onClose, initialTab = 'upload'
                   </div>
                 ))}
               </div>
+            </div>
+          ) : (
+            /* TAB 4: MANUAL (NO-AI) EXAM SCHEDULE EDITOR */
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-xs font-black text-emerald-900 dark:text-emerald-200">
+                    Manual Exam Schedule Editor (No AI)
+                  </h4>
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300/80">
+                    Directly add, update, or remove Theory IA, Lab IA, or SEE dates and lab rooms in Neon DB.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => loadManualSchedule(manualSem, manualDept)}
+                  className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-700 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1"
+                >
+                  <RefreshCw size={12} />
+                  <span>Reload</span>
+                </button>
+              </div>
+
+              {/* Filter selectors */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Semester
+                  </label>
+                  <select
+                    value={manualSem}
+                    onChange={(e) => {
+                      setManualSem(e.target.value);
+                      resetManualForm();
+                    }}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    {['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'].map((s) => (
+                      <option key={s} value={s}>Semester {s}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Exam Type
+                  </label>
+                  <select
+                    value={manualCategory}
+                    onChange={(e) => {
+                      setManualCategory(e.target.value);
+                      resetManualForm();
+                    }}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="theory_ia">Theory IA / CIE</option>
+                    <option value="lab_ia">Lab IA / Practical</option>
+                    <option value="see">Semester End Exam (SEE)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                    Scope
+                  </label>
+                  <select
+                    value={manualDept}
+                    onChange={(e) => setManualDept(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  >
+                    <option value="All Departments">All Departments (Master)</option>
+                    <option value="Computer Science and Engineering">CSE</option>
+                    <option value="Computer Science and Design">CSD</option>
+                    <option value="Information Science and Engineering">ISE</option>
+                    <option value="Artificial Intelligence and Machine Learning">AIML</option>
+                    <option value="Electronics and Communication Engineering">ECE</option>
+                    <option value="Mechanical Engineering">ME</option>
+                    <option value="Civil Engineering">Civil</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Add / Edit Entry Form */}
+              <form
+                onSubmit={handleManualSave}
+                className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60 space-y-3"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-slate-800 dark:text-white">
+                    {manualEditIndex !== null ? 'Edit Existing Exam Entry' : 'Add New Exam Entry'}
+                  </span>
+                  {manualEditIndex !== null && (
+                    <button
+                      type="button"
+                      onClick={resetManualForm}
+                      className="text-[11px] font-bold text-slate-500 hover:text-slate-800"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    placeholder="Subject Code (e.g. BEFMK506)"
+                    value={manualEntry.code}
+                    onChange={(e) => setManualEntry({ ...manualEntry, code: e.target.value })}
+                    className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Subject Name *"
+                    value={manualEntry.name}
+                    onChange={(e) => setManualEntry({ ...manualEntry, name: e.target.value })}
+                    className="sm:col-span-2 px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <input
+                    type="date"
+                    required
+                    value={manualEntry.examDate}
+                    onChange={(e) => setManualEntry({ ...manualEntry, examDate: e.target.value })}
+                    className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Start (e.g. 10:00 AM)"
+                    value={manualEntry.startTime}
+                    onChange={(e) => setManualEntry({ ...manualEntry, startTime: e.target.value })}
+                    className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                  <input
+                    type="text"
+                    placeholder="End (e.g. 11:00 AM)"
+                    value={manualEntry.endTime}
+                    onChange={(e) => setManualEntry({ ...manualEntry, endTime: e.target.value })}
+                    className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                  {manualCategory === 'lab_ia' ? (
+                    <input
+                      type="text"
+                      placeholder="Batch (ALL / B1 / B2)"
+                      value={manualEntry.batch}
+                      onChange={(e) => setManualEntry({ ...manualEntry, batch: e.target.value })}
+                      className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                  ) : (
+                    <input
+                      type="text"
+                      placeholder="Rooms (optional)"
+                      value={manualEntry.room}
+                      onChange={(e) => setManualEntry({ ...manualEntry, room: e.target.value })}
+                      className="px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                    />
+                  )}
+                </div>
+
+                {manualCategory === 'lab_ia' && (
+                  <input
+                    type="text"
+                    placeholder="Lab Rooms (e.g. 310, 311, 312...)"
+                    value={manualEntry.room}
+                    onChange={(e) => setManualEntry({ ...manualEntry, room: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-xs rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+                  />
+                )}
+
+                <button
+                  type="submit"
+                  disabled={manualSaving}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Plus size={14} />
+                  <span>
+                    {manualSaving
+                      ? 'Saving...'
+                      : manualEditIndex !== null
+                      ? 'Update Exam Entry'
+                      : 'Add Exam Entry (Save Live)'}
+                  </span>
+                </button>
+              </form>
+
+              {/* Current Stored Entries List */}
+              {(() => {
+                const list =
+                  manualCategory === 'lab_ia'
+                    ? manualSchedule?.labIa || []
+                    : manualCategory === 'see'
+                    ? manualSchedule?.seeSchedule?.allExams || manualSchedule?.seeSchedule?.exams || []
+                    : manualSchedule?.allCircularSubjects?.length > 0
+                    ? manualSchedule.allCircularSubjects
+                    : manualSchedule?.theoryIa || [];
+
+                if (manualLoading) {
+                  return <div className="py-6 text-center text-xs text-slate-400">Loading entries...</div>;
+                }
+                if (list.length === 0) {
+                  return (
+                    <div className="py-6 text-center text-xs text-slate-400 border border-dashed border-slate-200 dark:border-slate-700 rounded-2xl">
+                      No entries stored yet for Sem {manualSem} ({manualCategory}). Use the form above to add manually.
+                    </div>
+                  );
+                }
+                return (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {list.map((item, idx) => (
+                      <div
+                        key={`${item.code || 'row'}-${idx}`}
+                        className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {item.code ? `${item.code} • ` : ''}
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {item.examDate}
+                            {item.startTime ? ` • ${item.startTime}${item.endTime ? ` - ${item.endTime}` : ''}` : ''}
+                            {item.room ? ` • Rooms: ${item.room}` : ''}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManualEditIndex(idx);
+                              setManualEntry({
+                                code: item.code || '',
+                                name: item.name || '',
+                                examDate: item.examDate || '',
+                                startTime: item.startTime || '',
+                                endTime: item.endTime || '',
+                                room:
+                                  typeof item.room === 'string'
+                                    ? item.room
+                                    : item.labRoomsByDept?.[manualDept] ||
+                                      item.labRoomsByDept?.['All Departments'] ||
+                                      '',
+                                batch: item.batch || 'ALL'
+                              });
+                            }}
+                            className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-200 hover:text-indigo-600"
+                            title="Edit entry"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={manualSaving}
+                            onClick={() => handleManualDelete(idx)}
+                            className="p-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 hover:bg-rose-100"
+                            title="Delete entry"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           )}
         </div>

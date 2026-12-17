@@ -377,6 +377,11 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested, 
                               {exam.endTime ? ` - ${exam.endTime}` : ''}
                             </span>
                           )}
+                          {exam.room && (
+                            <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
+                              <MapPin size={12} /> Rooms: {exam.room}
+                            </span>
+                          )}
                         </div>
                       </div>
                       {badge && (
@@ -653,6 +658,11 @@ export default function ExamScheduleModal({ isOpen, onClose, user, onRequested, 
                             <span className="flex items-center gap-1">
                               <Clock size={12} /> {exam.startTime}
                               {exam.endTime ? ` - ${exam.endTime}` : ''}
+                            </span>
+                          )}
+                          {exam.room && (
+                            <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-300 font-semibold">
+                              <MapPin size={12} /> Rooms: {exam.room}
                             </span>
                           )}
                         </div>
